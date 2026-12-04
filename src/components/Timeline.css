@@ -1,0 +1,185 @@
+.timeline-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  overflow-anchor: none;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  position: relative;
+}
+
+.timeline-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.day-row {
+  appearance: none;
+  border: none;
+  border-bottom: 1px solid var(--color-border);
+  margin: 0;
+  padding: 0 var(--space-2);
+  width: 100%;
+  height: var(--day-height);
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: var(--col-date-width) 1fr var(--col-priority-width);
+  align-items: center;
+  gap: 0;
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition: background-color 120ms ease;
+}
+
+.day-row:hover {
+  background-color: var(--color-surface-subtle);
+}
+
+.day-row-weekend {
+  background-color: var(--color-weekend-bg);
+}
+
+.day-row-today {
+  background-color: var(--color-today-bg);
+  box-shadow: inset 3px 0 0 var(--color-today-accent);
+}
+
+.day-row-today:hover {
+  background-color: var(--color-today-bg);
+}
+
+.day-date-col {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  padding-right: var(--space-1);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.day-weekday {
+  color: var(--color-text-muted);
+  font-weight: 500;
+  min-width: 28px;
+}
+
+.day-dm {
+  color: var(--color-text);
+  font-weight: 600;
+}
+
+.day-row-today .day-weekday,
+.day-row-today .day-dm {
+  color: var(--color-today-accent);
+}
+
+.day-due-col,
+.day-priority-col {
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+
+.day-due-col {
+  padding-right: var(--space-2);
+}
+
+.day-priority-col {
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--color-border);
+}
+
+.entry-list {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Expanded mode: readable stacked lines inside the uniform row */
+.timeline-mode-expanded .entry-list {
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  max-height: calc(var(--day-height) - 8px);
+}
+
+.timeline-mode-expanded .entry-item {
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  padding: 2px 7px;
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Compact mode: adaptive wrapped pills, every item stays visible */
+.timeline-mode-compact .entry-list {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  gap: 4px;
+  max-height: calc(var(--day-height) - 6px);
+}
+
+.timeline-mode-compact .entry-item {
+  font-size: 0.75rem;
+  line-height: 1.2;
+  padding: 2px 6px;
+  border-radius: 999px;
+  flex: 0 1 auto;
+  min-width: 22px;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Ultra-compact mode: single-row shrinking pills so every item shows at tiny heights */
+.timeline-mode-ultra-compact .day-date-col {
+  font-size: 0.75rem;
+  gap: 3px;
+}
+
+.timeline-mode-ultra-compact .entry-list {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+}
+
+.timeline-mode-ultra-compact .entry-item {
+  font-size: 0.6875rem;
+  line-height: 1.15;
+  padding: 1px 5px;
+  border-radius: 999px;
+  flex: 0 1 auto;
+  min-width: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.entry-due {
+  background-color: var(--color-due-bg);
+  border: 1px solid var(--color-due-border);
+  color: var(--color-due-text);
+}
+
+.entry-priority {
+  background-color: var(--color-priority-bg);
+  border: 1px solid var(--color-priority-border);
+  color: var(--color-priority-text);
+  font-weight: 500;
+}

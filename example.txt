@@ -1,0 +1,54 @@
+Dia	Entregues		Prioritat
+dj. 03				APA Problema individual
+dv. 04				LI Pràctica 5
+ds. 05				TFG
+dg. 06 - APA Problemes 3	TFG
+dl. 07				TFG
+dt. 08				ROB D2
+dc. 09 - LI Pràctica 5		TFG
+dj. 10				TFG
+dv. 11				Bits x la marato
+ds. 12				Bits x la marato
+dg. 13				Bits x la marato
+dl. 14				TFG
+dt. 15				TFG
+dc. 16				TFG
+dj. 17 ~ Seguiment TFG!!!	TFG
+dv. 18				LI pràctica 6
+ds. 19				LI estudiar
+dg. 20 - LI Pràctica 6		LI estudiar
+dl. 21 - LI exàmen làboratori
+dt. 22				
+dc. 23
+dj. 24				NOCHEBUENA
+dv. 25				NADAL
+ds. 26				SANT ESTEVE
+dg. 27				
+dl. 28
+dt. 29
+dc. 30
+dj. 31				CAP D'ANY
+dv. 01
+ds. 02
+dg. 03
+dl. 04
+dt. 05
+dc. 06				REIS
+dj. 07 - APA problemes 4 - APA pràctica
+dv. 08
+ds. 09
+dg. 10
+dl. 11
+dt. 12 - APA exàmen (op.) - TFG!!!!!!!
+dc. 13
+dj. 14 - LI exàmen teoria
+dv. 15
+ds. 16
+dg. 17
+dl. 18 - ROB exàmen
+dt. 19
+dc. 20
+dj. 21
+dv. 22
+ds. 23
+dg. 24

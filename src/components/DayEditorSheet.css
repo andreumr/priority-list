@@ -1,0 +1,174 @@
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(24, 24, 27, 0.35);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 50;
+}
+
+@media (min-width: 640px) {
+  .sheet-backdrop {
+    align-items: center;
+    padding: var(--space-4);
+  }
+}
+
+.sheet-panel {
+  width: 100%;
+  max-width: 540px;
+  max-height: 85dvh;
+  background-color: var(--color-surface);
+  border-top-left-radius: var(--radius-lg);
+  border-top-right-radius: var(--radius-lg);
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.14);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+@media (min-width: 640px) {
+  .sheet-panel {
+    border-radius: var(--radius-lg);
+  }
+}
+
+.sheet-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.sheet-title-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sheet-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+
+.sheet-today-badge {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--color-today-accent);
+  background-color: var(--color-today-bg);
+  border: 1px solid var(--color-today-border);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.sheet-done-button {
+  appearance: none;
+  border: none;
+  background-color: var(--color-text);
+  color: var(--color-surface);
+  border-radius: var(--radius-sm);
+  padding: 6px 14px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.sheet-body {
+  padding: var(--space-4);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.sheet-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sheet-section-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.sheet-section-title {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.sheet-limit-note {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.sheet-entry-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sheet-entry-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sheet-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: 0.9375rem;
+  color: var(--color-text);
+  background-color: var(--color-surface);
+}
+
+.sheet-input:focus {
+  outline: 2px solid var(--color-today-accent);
+  outline-offset: -1px;
+}
+
+.sheet-add-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.sheet-add-button {
+  appearance: none;
+  border: 1px solid var(--color-border-strong);
+  background-color: var(--color-surface-subtle);
+  color: var(--color-text);
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sheet-remove-button {
+  appearance: none;
+  border: 1px solid var(--color-border);
+  background-color: var(--color-surface);
+  color: var(--color-text-muted);
+  border-radius: var(--radius-sm);
+  padding: 7px 10px;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.sheet-remove-button:hover {
+  color: var(--color-text);
+  border-color: var(--color-border-strong);
+}
