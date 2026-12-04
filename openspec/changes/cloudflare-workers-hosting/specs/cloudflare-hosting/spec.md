@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the static asset hosting, single-page-application fallback routing, and custom subdomain configuration for deploying the Priority Calendar web application via Cloudflare Workers Git Builds.
+Defines the static asset hosting, single-page-application fallback routing, custom subdomain configuration, and GitHub Actions CI/CD workflow for deploying the Priority Calendar web application to Cloudflare Workers.
 
 ## ADDED Requirements
 
@@ -24,9 +24,13 @@ The Workers deployment configuration SHALL declaratively bind the custom domain 
 - **WHEN** the Worker is deployed in the Cloudflare account managing `andreumoran.dev`
 - **THEN** `prioritycalendar.andreumoran.dev` is routed as a Custom Domain to the Worker with HTTPS enabled
 
-### Requirement: Reproducible Cloudflare Workers Git Builds configuration
-The repository SHALL include reproducible build and deploy configuration (`wrangler.jsonc` and pinned `wrangler` tooling) so Cloudflare Workers Git Builds can build and deploy the application automatically on push.
+### Requirement: GitHub Actions CI/CD pipeline for Cloudflare Workers
+The repository SHALL include a GitHub Actions workflow that runs automated tests, production build, and Wrangler dry-run verification on pull requests, and deploys `./dist` to Cloudflare Workers on pushes to `main` using `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets.
 
-#### Scenario: Automated build and dry-run validation
-- **WHEN** `npm run build` followed by a Wrangler dry-run deployment validation executes
-- **THEN** the static asset directory and Worker configuration validate with zero configuration errors
+#### Scenario: Pull request runs verification without deploying
+- **WHEN** a pull request targets `main`
+- **THEN** the workflow installs dependencies, runs `npm test`, runs `npm run build`, and runs `npx wrangler deploy --dry-run` without publishing to Cloudflare
+
+#### Scenario: Push to main verifies and deploys
+- **WHEN** commits are pushed to `main`
+- **THEN** the workflow runs tests and production build and deploys the Worker via Wrangler using repository secrets
