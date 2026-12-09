@@ -55,14 +55,83 @@ function filterRange(all: DayRecordMap, startIso: string, endIso: string): DayRe
   return result;
 }
 
+/** A day as exchanged with the server; `deleted` marks a tombstone (all entries cleared). */
+export interface SyncRecord {
+  date: string;
+  dueItems: string[];
+  priorities: string[];
+  updatedAt: number;
+  deleted: boolean;
+}
+
+/** Local-only operations the sync engine needs on top of the plain repository. */
+export interface SyncStore {
+  /** Rows (including tombstones) changed locally and not yet confirmed by the server. */
+  listDirty(): Promise<SyncRecord[]>;
+  /** Applies server records; a local row wins only if it is strictly newer. */
+  applyRemote(records: SyncRecord[]): Promise<void>;
+  /** Adopts the server's answer for rows we pushed, unless they were edited again meanwhile. */
+  applyPushResult(pushed: SyncRecord[], winners: SyncRecord[]): Promise<void>;
+  /** Flags every row for upload (used on the first sign-in of an account on this device). */
+  markAllDirty(): Promise<void>;
+  getMeta<T>(key: string): Promise<T | undefined>;
+  setMeta(key: string, value: unknown): Promise<void>;
+}
+
+export interface SyncableDayRepository extends DayRepository {
+  sync: SyncStore;
+}
+
+interface StoredDay extends SyncRecord {
+  dirty: boolean;
+}
+
+const DB_VERSION = 2;
+const META_STORE = 'meta';
+
+function request<T>(req: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error ?? new Error('IndexedDB request failed'));
+  });
+}
+
+function transactionDone(tx: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error ?? new Error('IndexedDB transaction failed'));
+    tx.onabort = () => reject(tx.error ?? new Error('IndexedDB transaction aborted'));
+  });
+}
+
+function toSyncRecord(row: StoredDay): SyncRecord {
+  return {
+    date: row.date,
+    dueItems: row.dueItems,
+    priorities: row.priorities,
+    updatedAt: row.updatedAt,
+    deleted: row.deleted,
+  };
+}
+
 /**
  * IndexedDB-backed DayRepository using canonical YYYY-MM-DD primary keys.
+ * Version 2 keeps deletions as tombstones and tracks which rows still need to reach the server.
  */
-export class IndexedDbDayRepository implements DayRepository {
+export class IndexedDbDayRepository implements SyncableDayRepository {
   private readonly dbName: string;
   private readonly storeName = 'days';
   private readonly listeners = new Set<() => void>();
   private dbPromise: Promise<IDBDatabase> | null = null;
+
+  readonly sync: SyncStore = {
+    listDirty: () => this.listDirty(),
+    applyRemote: (records) => this.applyRemote(records),
+    applyPushResult: (pushed, winners) => this.applyPushResult(pushed, winners),
+    markAllDirty: () => this.markAllDirty(),
+    getMeta: <T,>(key: string) => this.getMeta<T>(key),
+    setMeta: (key, value) => this.setMeta(key, value),
+  };
 
   constructor(dbName = 'priority-calendar-db') {
     this.dbName = dbName;
@@ -75,17 +144,31 @@ export class IndexedDbDayRepository implements DayRepository {
         reject(new Error('IndexedDB is not available'));
         return;
       }
-      const request = indexedDB.open(this.dbName, 1);
-      request.onupgradeneeded = () => {
-        const db = request.result;
+      const open = indexedDB.open(this.dbName, DB_VERSION);
+      open.onupgradeneeded = (event) => {
+        const db = open.result;
+        const tx = open.transaction!;
         if (!db.objectStoreNames.contains(this.storeName)) {
           db.createObjectStore(this.storeName, { keyPath: 'date' });
         }
+        if (!db.objectStoreNames.contains(META_STORE)) {
+          db.createObjectStore(META_STORE, { keyPath: 'key' });
+        }
+        if (event.oldVersion >= 1 && event.oldVersion < 2) {
+          // v1 rows carry no sync fields; keep every record and mark it as live and in sync.
+          const cursorReq = tx.objectStore(this.storeName).openCursor();
+          cursorReq.onsuccess = () => {
+            const cursor = cursorReq.result;
+            if (!cursor) return;
+            cursor.update({ ...cursor.value, deleted: false, dirty: false });
+            cursor.continue();
+          };
+        }
       };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => {
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => {
         this.dbPromise = null;
-        reject(request.error ?? new Error('Failed to open IndexedDB'));
+        reject(open.error ?? new Error('Failed to open IndexedDB'));
       };
     });
     return this.dbPromise;
@@ -93,20 +176,23 @@ export class IndexedDbDayRepository implements DayRepository {
 
   async loadRange(startIso: string, endIso: string): Promise<DayRecordMap> {
     const db = await this.openDb();
-    return new Promise<DayRecordMap>((resolve, reject) => {
-      const tx = db.transaction(this.storeName, 'readonly');
-      const store = tx.objectStore(this.storeName);
-      const range = IDBKeyRange.bound(startIso, endIso);
-      const request = store.getAll(range);
-      request.onsuccess = () => {
-        const map: DayRecordMap = {};
-        for (const rec of request.result as DayRecord[]) {
-          map[rec.date] = rec;
-        }
-        resolve(map);
+    const rows = await request(
+      db
+        .transaction(this.storeName, 'readonly')
+        .objectStore(this.storeName)
+        .getAll(IDBKeyRange.bound(startIso, endIso)) as IDBRequest<StoredDay[]>,
+    );
+    const map: DayRecordMap = {};
+    for (const row of rows) {
+      if (row.deleted) continue;
+      map[row.date] = {
+        date: row.date,
+        dueItems: row.dueItems,
+        priorities: row.priorities,
+        updatedAt: row.updatedAt,
       };
-      request.onerror = () => reject(request.error ?? new Error('Failed to load records'));
-    });
+    }
+    return map;
   }
 
   async saveDay(
@@ -114,15 +200,28 @@ export class IndexedDbDayRepository implements DayRepository {
   ): Promise<DayRecord | null> {
     const normalized = normalizeDayInput(input);
     const db = await this.openDb();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(this.storeName, 'readwrite');
-      const store = tx.objectStore(this.storeName);
-      const request = normalized ? store.put(normalized) : store.delete(input.date);
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(request.error ?? new Error('Failed to save record'));
-    });
+    const tx = db.transaction(this.storeName, 'readwrite');
+    const store = tx.objectStore(this.storeName);
+    const existing = (await request(store.get(input.date))) as StoredDay | undefined;
+    // Always newer than what we already hold so a skewed clock cannot make a local edit lose.
+    const stamp = Math.max(input.updatedAt ?? Date.now(), (existing?.updatedAt ?? 0) + 1);
+    let result: DayRecord | null = null;
+    if (normalized) {
+      result = { ...normalized, updatedAt: input.updatedAt && !existing ? input.updatedAt : stamp };
+      store.put({ ...result, deleted: false, dirty: true } satisfies StoredDay);
+    } else if (existing && !existing.deleted) {
+      store.put({
+        date: input.date,
+        dueItems: [],
+        priorities: [],
+        updatedAt: stamp,
+        deleted: true,
+        dirty: true,
+      } satisfies StoredDay);
+    }
+    await transactionDone(tx);
     this.notify();
-    return normalized;
+    return result;
   }
 
   subscribe(listener: () => void): () => void {
@@ -136,6 +235,77 @@ export class IndexedDbDayRepository implements DayRepository {
     for (const listener of this.listeners) {
       listener();
     }
+  }
+
+  private async listDirty(): Promise<SyncRecord[]> {
+    const db = await this.openDb();
+    const rows = (await request(
+      db.transaction(this.storeName, 'readonly').objectStore(this.storeName).getAll(),
+    )) as StoredDay[];
+    return rows.filter((r) => r.dirty).map(toSyncRecord);
+  }
+
+  private async applyRemote(records: SyncRecord[]): Promise<void> {
+    if (records.length === 0) return;
+    const db = await this.openDb();
+    const tx = db.transaction(this.storeName, 'readwrite');
+    const store = tx.objectStore(this.storeName);
+    let changed = false;
+    for (const r of records) {
+      const existing = (await request(store.get(r.date))) as StoredDay | undefined;
+      // Ties go to the server copy; a strictly newer local row is kept and stays dirty.
+      if (!existing || r.updatedAt >= existing.updatedAt) {
+        store.put({ ...r, dirty: false } satisfies StoredDay);
+        changed = true;
+      }
+    }
+    await transactionDone(tx);
+    if (changed) this.notify();
+  }
+
+  private async applyPushResult(pushed: SyncRecord[], winners: SyncRecord[]): Promise<void> {
+    if (pushed.length === 0) return;
+    const byDate = new Map(winners.map((w) => [w.date, w]));
+    const db = await this.openDb();
+    const tx = db.transaction(this.storeName, 'readwrite');
+    const store = tx.objectStore(this.storeName);
+    let changed = false;
+    for (const p of pushed) {
+      const w = byDate.get(p.date);
+      if (!w) continue;
+      const existing = (await request(store.get(p.date))) as StoredDay | undefined;
+      const unchangedSincePush = existing?.updatedAt === p.updatedAt;
+      if (!existing || unchangedSincePush || w.updatedAt > existing.updatedAt) {
+        store.put({ ...w, dirty: false } satisfies StoredDay);
+        changed = true;
+      }
+    }
+    await transactionDone(tx);
+    if (changed) this.notify();
+  }
+
+  private async markAllDirty(): Promise<void> {
+    const db = await this.openDb();
+    const tx = db.transaction(this.storeName, 'readwrite');
+    const store = tx.objectStore(this.storeName);
+    const rows = (await request(store.getAll())) as StoredDay[];
+    for (const row of rows) store.put({ ...row, dirty: true });
+    await transactionDone(tx);
+  }
+
+  private async getMeta<T>(key: string): Promise<T | undefined> {
+    const db = await this.openDb();
+    const row = (await request(db.transaction(META_STORE, 'readonly').objectStore(META_STORE).get(key))) as
+      | { key: string; value: T }
+      | undefined;
+    return row?.value;
+  }
+
+  private async setMeta(key: string, value: unknown): Promise<void> {
+    const db = await this.openDb();
+    const tx = db.transaction(META_STORE, 'readwrite');
+    tx.objectStore(META_STORE).put({ key, value });
+    await transactionDone(tx);
   }
 }
 
@@ -205,11 +375,12 @@ export class FallbackDayRepository implements DayRepository {
 /**
  * Creates the default browser repository (IndexedDB with automatic fallback).
  */
-export function createBrowserDayRepository(dbName?: string): DayRepository {
+export function createBrowserDayRepository(dbName?: string): DayRepository | SyncableDayRepository {
   if (typeof indexedDB !== 'undefined') {
     const idb = new IndexedDbDayRepository(dbName);
     const fallback = new FallbackDayRepository();
-    return {
+    const repo: SyncableDayRepository = {
+      sync: idb.sync,
       async loadRange(startIso, endIso) {
         try {
           return await idb.loadRange(startIso, endIso);
@@ -233,6 +404,7 @@ export function createBrowserDayRepository(dbName?: string): DayRepository {
         };
       },
     };
+    return repo;
   }
   return new FallbackDayRepository();
 }

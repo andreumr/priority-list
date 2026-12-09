@@ -3,6 +3,7 @@ import { randomToken } from './crypto';
 import { resolveRp } from './origin';
 import type { RpContext } from './origin';
 import { allowHit } from './rateLimit';
+import { InvalidBatchError, applyBatch, pullSince, validateBatch } from './sync';
 import {
   clearedCookies,
   createSession,
@@ -63,7 +64,7 @@ async function startSession(ctx: Ctx, userId: string, body: unknown): Promise<Re
   return json(body, { cookies: sessionCookies(token, ctx.secure) });
 }
 
-const routes: Record<string, { method: 'GET' | 'POST'; auth?: boolean; handler: Handler }> = {
+const routes: Record<string, { method: 'GET' | 'POST' | 'ANY'; auth?: boolean; handler: Handler }> = {
   '/api/health': { method: 'GET', handler: async () => json({ ok: true }) },
 
   '/api/me': {
@@ -173,6 +174,31 @@ const routes: Record<string, { method: 'GET' | 'POST'; auth?: boolean; handler: 
     },
   },
 
+  // Day-record sync: GET pulls changes since a cursor, POST pushes a batch of local changes.
+  '/api/sync': {
+    method: 'ANY',
+    auth: true,
+    handler: async (ctx) => {
+      const userId = ctx.session!.user.id;
+      if (ctx.request.method === 'GET') {
+        const raw = new URL(ctx.request.url).searchParams.get('since') ?? '0';
+        const since = Number(raw);
+        if (!Number.isSafeInteger(since) || since < 0) return badRequest('invalid_cursor');
+        return json(await pullSince(ctx.env.DB, userId, since));
+      }
+      if (ctx.request.method !== 'POST') return json({ error: 'method_not_allowed' }, { status: 405 });
+      const body = await readJson(ctx.request);
+      let records;
+      try {
+        records = validateBatch(body?.records);
+      } catch (error) {
+        if (error instanceof InvalidBatchError) return badRequest(error.message);
+        throw error;
+      }
+      return json({ records: await applyBatch(ctx.env.DB, userId, records, ctx.now) });
+    },
+  },
+
   // Passkey sign-in (discoverable credentials, no email needed).
   '/api/auth/login/options': {
     method: 'POST',
@@ -239,7 +265,7 @@ export async function handleApi(request: Request, env: Env, now: number = Date.n
   const url = new URL(request.url);
   const route = routes[url.pathname];
   if (!route) return json({ error: 'not_found' }, { status: 404 });
-  if (request.method !== route.method) return json({ error: 'method_not_allowed' }, { status: 405 });
+  if (route.method !== 'ANY' && request.method !== route.method) return json({ error: 'method_not_allowed' }, { status: 405 });
 
   const rp = resolveRp(request, env);
   // Mutating requests must come from our own origin and carry the custom header (CSRF defence).

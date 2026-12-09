@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from './App';
+import type { AuthApi } from './lib/auth';
 import { IndexedDbDayRepository } from './lib/repository';
+import type { SyncRecord } from './lib/repository';
+import type { SyncApi } from './lib/sync';
 
 describe('App integration', () => {
   it('renders timeline, opens day editor on tap, saves entries, and restores them on reload', async () => {
@@ -99,5 +102,78 @@ describe('App integration', () => {
     expect(await screen.findByRole('button', { name: /^sign in$/i })).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
     fetchSpy.mockRestore();
+  });
+
+  describe('sync', () => {
+    const signedInAuth = (): AuthApi => ({
+      restore: vi.fn().mockResolvedValue({ id: 'u1', email: 'anna@example.com' }),
+      startEmail: vi.fn(),
+      verifyEmail: vi.fn(),
+      registerPasskey: vi.fn(),
+      signIn: vi.fn(),
+      addPasskey: vi.fn(),
+      signOut: vi.fn().mockResolvedValue(undefined),
+    });
+
+    const makeSyncApi = (remote: SyncRecord[] = []) => {
+      const pushed: SyncRecord[][] = [];
+      const api: SyncApi = {
+        push: vi.fn(async (records: SyncRecord[]) => {
+          pushed.push(records);
+          return { records };
+        }),
+        pull: vi.fn(async () => ({ records: remote, cursor: remote.length, hasMore: false })),
+      };
+      return { api, pushed };
+    };
+
+    it('shows Local only and makes no sync calls while signed out', async () => {
+      const { api } = makeSyncApi();
+      const repo = new IndexedDbDayRepository(`app-sync-out-${Math.random().toString(36).slice(2)}`);
+      render(<App repository={repo} todayIso="2026-12-04" syncApi={api} />);
+      expect(screen.getByRole('status')).toHaveTextContent(/local only/i);
+      expect(api.pull).not.toHaveBeenCalled();
+      expect(api.push).not.toHaveBeenCalled();
+    });
+
+    it('shows Synced after signing in and uploads an edit made in the UI', async () => {
+      const user = userEvent.setup();
+      const { api, pushed } = makeSyncApi();
+      const repo = new IndexedDbDayRepository(`app-sync-in-${Math.random().toString(36).slice(2)}`);
+      render(<App repository={repo} todayIso="2026-12-04" auth={signedInAuth()} syncApi={api} />);
+
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^synced$/i));
+
+      await user.click(screen.getByRole('button', { name: /sun\s+06\/12/i }));
+      await user.type(screen.getByLabelText('New due item'), 'Report{enter}');
+      await user.click(screen.getByRole('button', { name: /done/i }));
+
+      await waitFor(() => {
+        const all = pushed.flat();
+        expect(all.some((r) => r.date === '2026-12-06' && r.dueItems.includes('Report') && !r.deleted)).toBe(true);
+      });
+    });
+
+    it("shows another device's entries pulled from the account", async () => {
+      const { api } = makeSyncApi([
+        { date: '2026-12-05', dueItems: ['From my phone'], priorities: ['Phone priority'], updatedAt: 5000, deleted: false },
+      ]);
+      const repo = new IndexedDbDayRepository(`app-sync-pull-${Math.random().toString(36).slice(2)}`);
+      render(<App repository={repo} todayIso="2026-12-04" auth={signedInAuth()} syncApi={api} />);
+      expect(await screen.findByText('From my phone')).toBeInTheDocument();
+      expect(screen.getByText('Phone priority')).toBeInTheDocument();
+    });
+
+    it('shows Offline · pending when the network is unreachable with unsent edits', async () => {
+      const failing: SyncApi = {
+        push: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+        pull: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+      };
+      const dbName = `app-sync-off-${Math.random().toString(36).slice(2)}`;
+      const seed = new IndexedDbDayRepository(dbName);
+      await seed.saveDay({ date: '2026-12-05', dueItems: ['unsent'], priorities: [] });
+      render(<App repository={new IndexedDbDayRepository(dbName)} todayIso="2026-12-04" auth={signedInAuth()} syncApi={failing} />);
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/offline.*pending/i));
+    });
   });
 });

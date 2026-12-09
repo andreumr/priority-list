@@ -1,21 +1,30 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountMenu } from './components/AccountMenu';
 import { DayEditorSheet } from './components/DayEditorSheet';
+import { SyncStatusBadge } from './components/SyncStatusBadge';
 import { Timeline } from './components/Timeline';
 import { createAuthApi } from './lib/auth';
 import type { AuthApi, AuthUser } from './lib/auth';
 import { addDays, getTodayIso, msUntilNextMidnight } from './lib/dates';
 import { createBrowserDayRepository } from './lib/repository';
-import type { DayRecordMap, DayRepository } from './lib/repository';
+import type { DayRecordMap, DayRepository, SyncableDayRepository } from './lib/repository';
+import { createSyncApi, createSyncEngine } from './lib/sync';
+import type { SyncApi, SyncEngine, SyncStatus } from './lib/sync';
 import { DEFAULT_DAY_HEIGHT } from './lib/zoom';
 
 export interface AppProps {
   repository?: DayRepository;
   todayIso?: string;
   auth?: AuthApi;
+  syncApi?: SyncApi;
 }
 
-export function App({ repository: providedRepo, todayIso: providedToday, auth: providedAuth }: AppProps) {
+export function App({
+  repository: providedRepo,
+  todayIso: providedToday,
+  auth: providedAuth,
+  syncApi: providedSyncApi,
+}: AppProps) {
   const auth = useMemo(() => providedAuth ?? createAuthApi(), [providedAuth]);
   const [user, setUser] = useState<AuthUser | null>(null);
 
@@ -66,17 +75,69 @@ export function App({ repository: providedRepo, todayIso: providedToday, auth: p
     endIso: addDays(todayIso, 180),
   }));
 
+  // Load the visible window, and reload whenever the repository changes (local edits or
+  // records applied by sync from another device).
   useEffect(() => {
     let cancelled = false;
-    repository.loadRange(loadedRange.startIso, loadedRange.endIso).then((loaded) => {
-      if (!cancelled) {
-        setRecords(loaded);
-      }
-    });
+    const load = () => {
+      void repository.loadRange(loadedRange.startIso, loadedRange.endIso).then((loaded) => {
+        if (!cancelled) setRecords(loaded);
+      });
+    };
+    load();
+    const unsubscribe = repository.subscribe(load);
     return () => {
       cancelled = true;
+      unsubscribe();
     };
   }, [repository, loadedRange]);
+
+  // Background sync, only while signed in. The UI keeps using the local repository.
+  const syncApi = useMemo(() => providedSyncApi ?? createSyncApi(), [providedSyncApi]);
+  const syncStore = (repository as Partial<SyncableDayRepository>).sync;
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('signed-out');
+  const engineRef = useRef<SyncEngine | null>(null);
+  const userId = user?.id ?? null;
+  const userEmail = user?.email ?? null;
+
+  useEffect(() => {
+    if (!userId) {
+      setSyncStatus('signed-out');
+      return;
+    }
+    if (!syncStore) {
+      // Browser storage that cannot hold sync metadata (e.g. IndexedDB blocked).
+      setSyncStatus('error');
+      return;
+    }
+    const engine = createSyncEngine({
+      store: syncStore,
+      api: syncApi,
+      confirmAccountSwitch: async () =>
+        window.confirm(
+          `This device has entries from a different account. Merge them into ${userEmail ?? 'this account'}?`,
+        ),
+      onUnauthorized: () => setUser(null),
+    });
+    engineRef.current = engine;
+    const unsubscribe = engine.subscribe(setSyncStatus);
+    const trigger = () => engine.requestSync();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') engine.requestSync();
+    };
+    window.addEventListener('online', trigger);
+    document.addEventListener('visibilitychange', onVisible);
+    void engine.start(userId).then((accepted) => {
+      if (!accepted) void auth.signOut().finally(() => setUser(null));
+    });
+    return () => {
+      window.removeEventListener('online', trigger);
+      document.removeEventListener('visibilitychange', onVisible);
+      unsubscribe();
+      engine.stop();
+      engineRef.current = null;
+    };
+  }, [userId, userEmail, syncStore, syncApi, auth]);
 
   const handleLoadRangeChange = useCallback((startIso: string, endIso: string) => {
     setLoadedRange((prev) => {
@@ -101,6 +162,7 @@ export function App({ repository: providedRepo, todayIso: providedToday, auth: p
         }
         return next;
       });
+      engineRef.current?.requestSync();
     },
     [repository],
   );
@@ -111,6 +173,7 @@ export function App({ repository: providedRepo, todayIso: providedToday, auth: p
         <div className="app-topbar">
           <h1 className="app-title">Priority Calendar</h1>
           <div className="app-actions">
+            <SyncStatusBadge status={syncStatus} />
             <AccountMenu api={auth} user={user} onUserChange={setUser} />
             <button
               type="button"

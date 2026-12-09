@@ -1,0 +1,21 @@
+.sync-status {
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.sync-status[data-status='error'] {
+  color: #b91c1c;
+}
+
+.sync-status[data-status='offline-pending'] {
+  color: #b45309;
+}
+
+@media (max-width: 420px) {
+  .sync-status {
+    max-width: 5.5rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
