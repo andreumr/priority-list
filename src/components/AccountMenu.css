@@ -113,3 +113,34 @@
   opacity: 0.6;
   cursor: default;
 }
+
+.settings-button {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.settings-button:hover {
+  background-color: var(--color-surface-subtle);
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.settings-email {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
