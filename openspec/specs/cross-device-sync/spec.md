@@ -64,11 +64,15 @@ When a person signs in on a device that already holds local records, the system 
 - **THEN** both sets appear, with same-date conflicts resolved by the later `updatedAt`
 
 ### Requirement: Visible sync state
-The system SHALL show whether the device is signed out, syncing, up to date, offline with pending changes, or has a sync error.
+The system SHALL show whether the device is signed out, syncing, up to date, offline with pending changes, or has a sync error. The state label SHALL be shown in full, without truncation, on screens as narrow as 360 px.
 
 #### Scenario: Offline with pending edits
 - **WHEN** edits are pending and the device is offline
 - **THEN** the header status indicates pending changes
+
+#### Scenario: Narrow screen
+- **WHEN** the application is shown on a 360 px wide screen with a signed-in account
+- **THEN** every sync state label is fully visible in the header, and any shortening happens to other header items instead
 
 ### Requirement: Manual sync from the status indicator
 While signed in, the sync status indicator SHALL let the person start a sync immediately, which pushes pending local changes and pulls remote changes without waiting for any scheduled retry. While signed out it SHALL remain a non-interactive label.
