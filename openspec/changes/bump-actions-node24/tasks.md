@@ -1,7 +1,7 @@
 ## 1. Workflow update
 
-- [ ] 1.1 In `.github/workflows/deploy.yml`, change `actions/setup-node@v4` to `actions/setup-node@v6`
-- [ ] 1.2 Run `npm test` and `npm run build` locally to confirm nothing else is affected
+- [x] 1.1 In `.github/workflows/deploy.yml`, change `actions/setup-node@v4` to `actions/setup-node@v6`
+- [x] 1.2 Run `npm test` and `npm run build` locally to confirm nothing else is affected
 
 ## 2. Verification
 
