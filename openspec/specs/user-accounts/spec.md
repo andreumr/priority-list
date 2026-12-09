@@ -68,7 +68,7 @@ The application SHALL remain fully usable without an account, storing data only 
 - **THEN** all planning features work and no network request to the account API is made
 
 ### Requirement: Delete account
-The system SHALL let a signed-in person permanently delete their account after explicitly confirming it by entering the account's email address. Deletion SHALL remove the account and all server-side data belonging to it (passkeys, sessions, pending codes, and synced planning data), and SHALL leave data stored on devices untouched.
+The system SHALL let a signed-in person permanently delete their account after explicitly confirming it by entering the account's email address. Deletion SHALL remove the account and all server-side data belonging to it (passkeys, sessions, agent access tokens, pending codes, and synced planning data), and SHALL leave data stored on devices untouched.
 
 #### Scenario: Confirmed deletion
 - **WHEN** a signed-in person confirms deletion with their account email
@@ -93,6 +93,10 @@ The system SHALL let a signed-in person permanently delete their account after e
 #### Scenario: Other accounts unaffected
 - **WHEN** an account is deleted
 - **THEN** no other account's data is read, changed or removed
+
+#### Scenario: Agent tokens die with the account
+- **WHEN** an account is deleted
+- **THEN** its access tokens stop working immediately
 
 ### Requirement: Signed-in state survives offline launch
 When the application is opened without a reachable network by a person who was signed in on that device, it SHALL keep treating them as signed in, showing their entries and saving edits for later sync. It SHALL end the signed-in state only when the server explicitly rejects the session, or when the person signs out or deletes the account.

@@ -1,3 +1,4 @@
+import { handleMcp } from './mcp';
 import { handleApi } from './router';
 import type { Env } from './types';
 
@@ -6,6 +7,9 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {
       return handleApi(request, env);
+    }
+    if (url.pathname === '/mcp') {
+      return handleMcp(request, env);
     }
     return env.ASSETS.fetch(request);
   },

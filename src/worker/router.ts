@@ -1,4 +1,11 @@
 import { deleteAccount } from './account';
+import {
+  MAX_TOKENS_PER_ACCOUNT,
+  TokenInputError,
+  createAgentToken,
+  listAgentTokens,
+  revokeAgentToken,
+} from './agentTokens';
 import { issueCode, normalizeEmail, verifyCode } from './codes';
 import { randomToken } from './crypto';
 import { resolveRp } from './origin';
@@ -94,6 +101,40 @@ const routes: Record<string, { method: 'GET' | 'POST' | 'ANY'; auth?: boolean; h
       if (!confirm || confirm !== user.email) return badRequest('confirmation_mismatch');
       await deleteAccount(ctx.env.DB, user);
       return json({ ok: true }, { cookies: clearedCookies(ctx.secure) });
+    },
+  },
+
+  // Personal access tokens for MCP clients. Managed only with a sign-in session (cookie), never with
+  // an access token, so a leaked token cannot mint or list tokens.
+  '/api/agent-tokens': {
+    method: 'ANY',
+    auth: true,
+    handler: async (ctx) => {
+      const userId = ctx.session!.user.id;
+      if (ctx.request.method === 'GET') {
+        return json({ tokens: await listAgentTokens(ctx.env.DB, userId), max: MAX_TOKENS_PER_ACCOUNT });
+      }
+      if (ctx.request.method !== 'POST') return json({ error: 'method_not_allowed' }, { status: 405 });
+      const body = await readJson(ctx.request);
+      try {
+        const created = await createAgentToken(ctx.env.DB, userId, body?.name, body?.scope, ctx.now);
+        if (created === 'limit') return json({ error: 'token_limit' }, { status: 409 });
+        return json(created, { status: 201 });
+      } catch (error) {
+        if (error instanceof TokenInputError) return badRequest(error.message);
+        throw error;
+      }
+    },
+  },
+
+  '/api/agent-tokens/revoke': {
+    method: 'POST',
+    auth: true,
+    handler: async (ctx) => {
+      const body = await readJson(ctx.request);
+      const id = typeof body?.id === 'string' ? body.id : '';
+      const removed = id ? await revokeAgentToken(ctx.env.DB, ctx.session!.user.id, id) : false;
+      return removed ? json({ ok: true }) : json({ error: 'not_found' }, { status: 404 });
     },
   },
 
