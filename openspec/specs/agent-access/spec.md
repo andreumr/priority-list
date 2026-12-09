@@ -60,7 +60,7 @@ Agents with any valid token SHALL be able to read the account's entries: a singl
 - **THEN** the request is rejected with an explanation
 
 ### Requirement: Writing entries
-Agents whose token has read-and-write access SHALL be able to add a due item to a day, remove a due item, set a day's priorities, and clear a day. Each change SHALL be applied to the day's current stored content on the server, SHALL obey the same limits as entries made in the app (item count and length, at most two priorities), and SHALL reach the person's devices through sync.
+Agents whose token has read-and-write access SHALL be able to add a due item to a day, remove a due item, set a day's priorities, and clear a day, and SHALL be able to apply several such changes to several days in a single call. Each change SHALL be applied to the day's current stored content on the server, SHALL obey the same limits as entries made in the app (item count and length, at most two priorities), and SHALL reach the person's devices through sync.
 
 #### Scenario: Adding an item
 - **WHEN** an agent with write access adds a due item to a date
@@ -81,6 +81,26 @@ Agents whose token has read-and-write access SHALL be able to add a due item to 
 #### Scenario: Concurrent edit from a device
 - **WHEN** a device saves the same day between the agent reading and writing it
 - **THEN** the agent's change is applied on top of the newer content or reported as not applied, and neither side's edit is silently dropped by the agent's own write
+
+#### Scenario: Planning several things in one call
+- **WHEN** an agent with write access sends one batch that adds due items and sets priorities on one day and clears another
+- **THEN** each day is changed accordingly, the existing content of days it did not mention is untouched, and the reply gives the resulting content of each day
+
+#### Scenario: Replacing a whole day
+- **WHEN** a batch entry for a day clears it and also adds due items and priorities
+- **THEN** the day ends up with exactly those items and priorities
+
+#### Scenario: One day fails in a batch
+- **WHEN** a batch contains a day whose change cannot be applied (for example it removes an item that is not there, exceeds a limit, or hits a concurrent device edit)
+- **THEN** that day is left unchanged and reported as not applied with the reason, and the other days in the batch are still applied and reported
+
+#### Scenario: Malformed batch
+- **WHEN** a batch has an invalid or repeated date, a day with no change, or more days than the allowed maximum
+- **THEN** the whole call is refused with an explanation and nothing changes
+
+#### Scenario: Batch with a read-only token
+- **WHEN** an agent with a read-only token looks for or calls the batch tool
+- **THEN** it is not offered and the call is refused
 
 ### Requirement: Usage limits and isolation
 Requests per token SHALL be rate limited, and every tool SHALL read and modify only data belonging to the token's account.
