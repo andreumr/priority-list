@@ -42,6 +42,11 @@ class FakeServer {
     };
   }
 
+  deleteAccount(userId: string) {
+    this.days.delete(userId);
+    this.seqs.delete(userId);
+  }
+
   snapshot(userId: string) {
     return Object.fromEntries([...this.userDays(userId)].map(([k, v]) => [k, strip(v)]));
   }
@@ -328,6 +333,28 @@ describe('sync engine', () => {
     expect(await accepted.start('u2')).toBe(true);
     await accepted.idle();
     expect(server.snapshot('u2')['2026-12-04'].dueItems).toEqual(['private to u1']);
+  });
+
+  it('after the account is deleted the device keeps its entries and a new account receives them without asking', async () => {
+    const server = new FakeServer();
+    const a = makeDevice();
+    const confirm = vi.fn().mockResolvedValue(false);
+    const engine = makeEngine(a, server.apiFor('u1'), { confirmAccountSwitch: confirm });
+    await engine.start('u1');
+    await a.repo.saveDay(day('2026-12-04', ['kept'], 1000));
+    engine.requestSync();
+    await engine.idle();
+
+    server.deleteAccount('u1');
+    await engine.forgetAccount();
+    expect(engine.getStatus()).toBe('signed-out');
+    expect(Object.keys(await a.repo.loadRange(...RANGE))).toEqual(['2026-12-04']);
+
+    const fresh = makeEngine(a, server.apiFor('u2'), { confirmAccountSwitch: confirm });
+    expect(await fresh.start('u2')).toBe(true);
+    await fresh.idle();
+    expect(confirm).not.toHaveBeenCalled();
+    expect(server.snapshot('u2')['2026-12-04'].dueItems).toEqual(['kept']);
   });
 
   it('signing back in to the same account does not re-ask or re-upload everything', async () => {

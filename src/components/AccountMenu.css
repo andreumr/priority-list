@@ -78,3 +78,37 @@
   color: #b91c1c;
   font-size: 0.875rem;
 }
+
+.account-danger {
+  appearance: none;
+  border: 1px solid #b91c1c;
+  border-radius: var(--radius-sm);
+  padding: 8px 12px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  background-color: #b91c1c;
+  color: #fff;
+}
+
+.account-danger:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.account-danger-link {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  font-size: 0.8125rem;
+  color: #b91c1c;
+  text-decoration: underline;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.account-danger-link:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

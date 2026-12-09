@@ -54,6 +54,10 @@ Passkeys are bound to the hostname in `ALLOWED_ORIGINS`; changing the domain lat
 
 Entries always live in the browser's IndexedDB; the UI never waits on the network. While signed in, changes are pushed to the account in the background and remote changes are pulled on launch, when the tab regains focus, when the connection returns, and after each edit. For a given day the newer edit wins; clearing a day syncs as a deletion. The header shows `Local only`, `Syncing…`, `Synced`, `Offline · pending` or `Sync error`. Signing in on a device that already has entries merges them into the account.
 
+### Deleting an account
+
+The account menu has **Delete account**. After typing your email to confirm, the account, its passkeys and everything synced to the server are permanently removed. Entries stored on your devices are kept, and other signed-in devices are signed out the next time they sync. Signing up again with the same email creates a fresh, empty account.
+
 ### Local development
 
 ```bash

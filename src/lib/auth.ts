@@ -25,6 +25,8 @@ export interface AuthApi {
   signIn(): Promise<AuthUser>;
   addPasskey(): Promise<void>;
   signOut(): Promise<void>;
+  /** Permanently deletes the signed-in account and its server-side data. */
+  deleteAccount(confirmEmail: string): Promise<void>;
 }
 
 const INDICATOR = 'pc_signed_in=1';
@@ -43,6 +45,8 @@ function describe(code: string): string {
       return 'Too many attempts. Try again later.';
     case 'verification_failed':
       return 'Passkey verification failed. Try again.';
+    case 'confirmation_mismatch':
+      return 'That email does not match your account.';
     case 'invalid_enrollment':
       return 'Your email verification expired. Start again.';
     default:
@@ -123,6 +127,9 @@ export function createAuthApi(fetchImpl: typeof fetch = (...args) => fetch(...ar
     },
     async signOut() {
       await request('/api/auth/logout', 'POST', {});
+    },
+    async deleteAccount(confirmEmail) {
+      await request('/api/account/delete', 'POST', { confirmEmail });
     },
   };
 }

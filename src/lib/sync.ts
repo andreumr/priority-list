@@ -69,6 +69,11 @@ export interface SyncEngine {
   /** Resolves false when the user declined to merge another account's local data. */
   start(accountId: string): Promise<boolean>;
   stop(): void;
+  /**
+   * Stops syncing and forgets which account this device was bound to (used after the account is
+   * deleted), so the next sign-in is a first sign-in that uploads the local entries. Local entries are kept.
+   */
+  forgetAccount(): Promise<void>;
   /** Coalesced: calls during a running sync collapse into one follow-up run. */
   requestSync(): void;
   getStatus(): SyncStatus;
@@ -197,6 +202,12 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       failures = 0;
       clearRetry();
       setStatus('signed-out');
+    },
+    async forgetAccount() {
+      engine.stop();
+      await engine.idle();
+      await store.setMeta(ACCOUNT_KEY, undefined);
+      await store.setMeta(CURSOR_KEY, 0);
     },
     requestSync() {
       if (!accountId) return;

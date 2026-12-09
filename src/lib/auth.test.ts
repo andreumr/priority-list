@@ -39,4 +39,21 @@ describe('createAuthApi', () => {
     expect(fetchImpl.mock.calls[0][1].headers['x-requested-with']).toBe('priority-calendar');
     expect(AuthError).toBeDefined();
   });
+
+  it('deleteAccount posts the confirmation email with the CSRF header and maps a mismatch', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('{"ok":true}', { status: 200 }))
+      .mockResolvedValueOnce(new Response('{"error":"confirmation_mismatch"}', { status: 400 }));
+    const api = createAuthApi(fetchImpl as unknown as typeof fetch);
+    await api.deleteAccount('a@b.co');
+    expect(fetchImpl.mock.calls[0][0]).toBe('/api/account/delete');
+    expect(fetchImpl.mock.calls[0][1].method).toBe('POST');
+    expect(fetchImpl.mock.calls[0][1].headers['x-requested-with']).toBe('priority-calendar');
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).toEqual({ confirmEmail: 'a@b.co' });
+    await expect(api.deleteAccount('x@b.co')).rejects.toMatchObject({
+      code: 'confirmation_mismatch',
+      message: expect.stringMatching(/does not match/i),
+    });
+  });
 });

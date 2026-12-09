@@ -14,13 +14,22 @@ function makeApi(overrides: Partial<AuthApi> = {}): AuthApi {
     signIn: vi.fn().mockResolvedValue({ id: 'u1', email: 'anna@example.com' }),
     addPasskey: vi.fn().mockResolvedValue(undefined),
     signOut: vi.fn().mockResolvedValue(undefined),
+    deleteAccount: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
 }
 
-function Harness({ api, initial = null }: { api: AuthApi; initial?: AuthUser | null }) {
+function Harness({
+  api,
+  initial = null,
+  onAccountDeleted,
+}: {
+  api: AuthApi;
+  initial?: AuthUser | null;
+  onAccountDeleted?: () => Promise<void> | void;
+}) {
   const [user, setUser] = useState<AuthUser | null>(initial);
-  return <AccountMenu api={api} user={user} onUserChange={setUser} />;
+  return <AccountMenu api={api} user={user} onUserChange={setUser} onAccountDeleted={onAccountDeleted} />;
 }
 
 describe('AccountMenu', () => {
@@ -102,5 +111,64 @@ describe('AccountMenu', () => {
     await user.click(screen.getByRole('button', { name: /sign out/i }));
     expect(api.signOut).toHaveBeenCalled();
     expect(await screen.findByRole('button', { name: /^sign in$/i })).toBeInTheDocument();
+  });
+
+  describe('delete account', () => {
+    const signedIn = { id: 'u1', email: 'anna@example.com' };
+
+    it('keeps the delete button disabled until the typed email matches, then deletes and signs out', async () => {
+      const user = userEvent.setup();
+      const api = makeApi();
+      const onAccountDeleted = vi.fn().mockResolvedValue(undefined);
+      render(<Harness api={api} initial={signedIn} onAccountDeleted={onAccountDeleted} />);
+
+      await user.click(screen.getByRole('button', { name: 'anna@example.com' }));
+      await user.click(screen.getByRole('button', { name: /^delete account$/i }));
+      expect(screen.getByText(/entries on your devices are kept/i)).toBeInTheDocument();
+
+      const confirm = screen.getByRole('button', { name: /delete my account/i });
+      expect(confirm).toBeDisabled();
+      await user.type(screen.getByLabelText(/type your email/i), 'other@example.com');
+      expect(confirm).toBeDisabled();
+
+      await user.clear(screen.getByLabelText(/type your email/i));
+      await user.type(screen.getByLabelText(/type your email/i), 'Anna@Example.com');
+      expect(confirm).toBeEnabled();
+      await user.click(confirm);
+
+      expect(api.deleteAccount).toHaveBeenCalledWith('Anna@Example.com');
+      await waitFor(() => expect(screen.getByRole('button', { name: /^sign in$/i })).toBeInTheDocument());
+      expect(onAccountDeleted).toHaveBeenCalledTimes(1);
+      expect(api.signOut).not.toHaveBeenCalled();
+    });
+
+    it('stays signed in and shows the error when the server refuses', async () => {
+      const user = userEvent.setup();
+      const api = makeApi({
+        deleteAccount: vi.fn().mockRejectedValue(new AuthError('confirmation_mismatch', 'That email does not match your account.')),
+      });
+      const onAccountDeleted = vi.fn();
+      render(<Harness api={api} initial={signedIn} onAccountDeleted={onAccountDeleted} />);
+
+      await user.click(screen.getByRole('button', { name: 'anna@example.com' }));
+      await user.click(screen.getByRole('button', { name: /^delete account$/i }));
+      await user.type(screen.getByLabelText(/type your email/i), 'anna@example.com');
+      await user.click(screen.getByRole('button', { name: /delete my account/i }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/does not match/i);
+      expect(onAccountDeleted).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: /delete my account/i })).toBeInTheDocument();
+    });
+
+    it('cancel returns to the account menu without deleting', async () => {
+      const user = userEvent.setup();
+      const api = makeApi();
+      render(<Harness api={api} initial={signedIn} />);
+      await user.click(screen.getByRole('button', { name: 'anna@example.com' }));
+      await user.click(screen.getByRole('button', { name: /^delete account$/i }));
+      await user.click(screen.getByRole('button', { name: /^cancel$/i }));
+      expect(screen.getByRole('button', { name: /sign out/i })).toBeInTheDocument();
+      expect(api.deleteAccount).not.toHaveBeenCalled();
+    });
   });
 });
