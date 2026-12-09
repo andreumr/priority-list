@@ -104,6 +104,54 @@ describe('App integration', () => {
     fetchSpy.mockRestore();
   });
 
+  describe('header', () => {
+    const before = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    it('shows the app mark before the title, which stays the page heading', () => {
+      const repo = new IndexedDbDayRepository(`app-brand-${Math.random().toString(36).slice(2)}`);
+      render(<App repository={repo} todayIso="2026-12-04" />);
+      const mark = document.querySelector('.app-brand img.app-mark') as HTMLImageElement;
+      expect(mark).toBeTruthy();
+      expect(mark.getAttribute('src')).toBe('/favicon.svg');
+      expect(mark.getAttribute('alt')).toBe('');
+      expect(before(mark, screen.getByRole('heading', { name: /priority calendar/i }))).toBe(true);
+    });
+
+    it('orders the right-hand items as sync status, Today, then Sign in while signed out', async () => {
+      const repo = new IndexedDbDayRepository(`app-order-out-${Math.random().toString(36).slice(2)}`);
+      render(<App repository={repo} todayIso="2026-12-04" />);
+      const signIn = await screen.findByRole('button', { name: /^sign in$/i });
+      const today = screen.getByRole('button', { name: /^today$/i });
+      const status = screen.getByRole('status');
+      expect(before(status, today)).toBe(true);
+      expect(before(today, signIn)).toBe(true);
+    });
+
+    it('orders the right-hand items as sync status, Today, then Settings while signed in', async () => {
+      const repo = new IndexedDbDayRepository(`app-order-in-${Math.random().toString(36).slice(2)}`);
+      const auth: AuthApi = {
+        restore: vi.fn().mockResolvedValue({ id: 'u1', email: 'anna@example.com' }),
+        startEmail: vi.fn(),
+        verifyEmail: vi.fn(),
+        registerPasskey: vi.fn(),
+        signIn: vi.fn(),
+        addPasskey: vi.fn(),
+        signOut: vi.fn(),
+        deleteAccount: vi.fn(),
+      };
+      const syncApi: SyncApi = {
+        push: vi.fn(async (records: SyncRecord[]) => ({ records })),
+        pull: vi.fn(async () => ({ records: [], cursor: 0, hasMore: false })),
+      };
+      render(<App repository={repo} todayIso="2026-12-04" auth={auth} syncApi={syncApi} />);
+      const settings = await screen.findByRole('button', { name: 'Settings' });
+      const today = screen.getByRole('button', { name: /^today$/i });
+      const status = screen.getByRole('status');
+      expect(before(status, today)).toBe(true);
+      expect(before(today, settings)).toBe(true);
+    });
+  });
+
   describe('sync', () => {
     const fakeAgentApi = () => ({
       list: vi.fn().mockResolvedValue({ tokens: [], max: 10 }),

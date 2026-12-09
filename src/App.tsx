@@ -176,9 +176,19 @@ export function App({
     <div className="app-shell">
       <header className="app-header">
         <div className="app-topbar">
-          <h1 className="app-title">Priority Calendar</h1>
+          <div className="app-brand">
+            <img className="app-mark" src="/favicon.svg" alt="" width="24" height="24" />
+            <h1 className="app-title">Priority Calendar</h1>
+          </div>
           <div className="app-actions">
             <SyncStatusBadge status={syncStatus} onSync={() => engineRef.current?.syncNow()} />
+            <button
+              type="button"
+              className="today-button"
+              onClick={() => setScrollToTodaySignal((n) => n + 1)}
+            >
+              Today
+            </button>
             <AccountMenu
               api={auth}
               user={user}
@@ -189,19 +199,12 @@ export function App({
                 await engineRef.current?.forgetAccount();
               }}
             />
-            <button
-              type="button"
-              className="today-button"
-              onClick={() => setScrollToTodaySignal((n) => n + 1)}
-            >
-              Today
-            </button>
           </div>
         </div>
         <div className="column-headers" aria-hidden="true">
           <span>Day</span>
           <span>Due / Events</span>
-          <span className="column-header-priority">Priority</span>
+          <span>Priority</span>
         </div>
       </header>
 
