@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { AuthError } from '../lib/auth';
+import { AgentAccessSection } from './AgentAccessSection';
+import type { AgentTokensApi } from '../lib/agentTokens';
 import type { AuthApi, AuthUser } from '../lib/auth';
 import './AccountMenu.css';
 
@@ -12,9 +14,11 @@ export interface AccountMenuProps {
   onUserChange: (user: AuthUser | null) => void;
   /** Called after the account was deleted on the server, before the user is cleared. */
   onAccountDeleted?: () => Promise<void> | void;
+  /** When given, the settings sheet includes the Agent access section. */
+  agentTokens?: AgentTokensApi;
 }
 
-export function AccountMenu({ api, user, onUserChange, onAccountDeleted }: AccountMenuProps) {
+export function AccountMenu({ api, user, onUserChange, onAccountDeleted, agentTokens }: AccountMenuProps) {
   const [view, setView] = useState<View>('closed');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -236,6 +240,8 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted }: Accou
                   </button>
                 </section>
               )}
+
+              {view === 'menu' && user && agentTokens && <AgentAccessSection api={agentTokens} />}
 
               {view === 'delete' && user && (
                 <form onSubmit={handleDeleteAccount} className="account-form">

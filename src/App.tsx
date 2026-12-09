@@ -3,6 +3,8 @@ import { AccountMenu } from './components/AccountMenu';
 import { DayEditorSheet } from './components/DayEditorSheet';
 import { SyncStatusBadge } from './components/SyncStatusBadge';
 import { Timeline } from './components/Timeline';
+import { createAgentTokensApi } from './lib/agentTokens';
+import type { AgentTokensApi } from './lib/agentTokens';
 import { createAuthApi } from './lib/auth';
 import type { AuthApi, AuthUser } from './lib/auth';
 import { addDays, getTodayIso, msUntilNextMidnight } from './lib/dates';
@@ -17,6 +19,7 @@ export interface AppProps {
   todayIso?: string;
   auth?: AuthApi;
   syncApi?: SyncApi;
+  agentTokensApi?: AgentTokensApi;
 }
 
 export function App({
@@ -24,8 +27,10 @@ export function App({
   todayIso: providedToday,
   auth: providedAuth,
   syncApi: providedSyncApi,
+  agentTokensApi: providedAgentTokensApi,
 }: AppProps) {
   const auth = useMemo(() => providedAuth ?? createAuthApi(), [providedAuth]);
+  const agentTokensApi = useMemo(() => providedAgentTokensApi ?? createAgentTokensApi(), [providedAgentTokensApi]);
   const [user, setUser] = useState<AuthUser | null>(null);
 
   // Restores an existing session; makes no request when the visitor never signed in.
@@ -178,6 +183,7 @@ export function App({
               api={auth}
               user={user}
               onUserChange={setUser}
+              agentTokens={agentTokensApi}
               onAccountDeleted={async () => {
                 // The account is gone: forget the sync binding but keep every local entry.
                 await engineRef.current?.forgetAccount();

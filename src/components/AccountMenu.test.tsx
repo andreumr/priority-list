@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { AccountMenu } from './AccountMenu';
 import { AuthError } from '../lib/auth';
 import type { AuthApi, AuthUser } from '../lib/auth';
+import type { AgentTokensApi } from '../lib/agentTokens';
 
 function makeApi(overrides: Partial<AuthApi> = {}): AuthApi {
   return {
@@ -23,13 +24,15 @@ function Harness({
   api,
   initial = null,
   onAccountDeleted,
+  agentTokens,
 }: {
   api: AuthApi;
   initial?: AuthUser | null;
   onAccountDeleted?: () => Promise<void> | void;
+  agentTokens?: AgentTokensApi;
 }) {
   const [user, setUser] = useState<AuthUser | null>(initial);
-  return <AccountMenu api={api} user={user} onUserChange={setUser} onAccountDeleted={onAccountDeleted} />;
+  return <AccountMenu api={api} user={user} onUserChange={setUser} onAccountDeleted={onAccountDeleted} agentTokens={agentTokens} />;
 }
 
 describe('AccountMenu', () => {
@@ -221,6 +224,33 @@ describe('AccountMenu', () => {
       expect(api.signOut).toHaveBeenCalled();
       await waitFor(() => expect(screen.getByRole('button', { name: /^sign in$/i })).toBeInTheDocument());
       expect(screen.queryByRole('dialog')).toBeNull();
+    });
+  });
+
+  describe('agent access in settings', () => {
+    const signedIn = { id: 'u1', email: 'anna@example.com' };
+    const agentApi = (): AgentTokensApi => ({
+      list: vi.fn().mockResolvedValue({ tokens: [], max: 10 }),
+      create: vi.fn(),
+      revoke: vi.fn(),
+    });
+
+    it('shows the Agent access section in the settings sheet, below the Account section', async () => {
+      const user = userEvent.setup();
+      render(<Harness api={makeApi()} initial={signedIn} agentTokens={agentApi()} />);
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
+      const headings = screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+      expect(headings.indexOf('Account')).toBeLessThan(headings.indexOf('Agent access'));
+      expect(await screen.findByRole('button', { name: /create token/i })).toBeInTheDocument();
+    });
+
+    it('offers no agent controls when signed out', async () => {
+      const user = userEvent.setup();
+      const tokens = agentApi();
+      render(<Harness api={makeApi()} agentTokens={tokens} />);
+      await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+      expect(screen.queryByRole('heading', { name: 'Agent access' })).toBeNull();
+      expect(tokens.list).not.toHaveBeenCalled();
     });
   });
 });

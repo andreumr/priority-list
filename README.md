@@ -64,6 +64,16 @@ Entries always live in the browser's IndexedDB; the UI never waits on the networ
 
 While signed in, the gear in the header opens **Settings**, whose Account section shows who you are signed in as and offers adding a passkey, signing out and **Delete account** (signed out, the header shows **Sign in** instead). After typing your email to confirm, the account, its passkeys and everything synced to the server are permanently removed. Entries stored on your devices are kept, and other signed-in devices are signed out the next time they sync. Signing up again with the same email creates a fresh, empty account.
 
+### Connect an AI agent (MCP)
+
+The Worker also serves a [Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp`, so your own agents can read and edit your entries. In **Settings -> Agent access** create a token (read only, or read and write); the secret is shown once and only its hash is stored. Then add the server to your MCP client, for example in Claude Code:
+
+```bash
+claude mcp add --transport http priority-calendar https://prioritycalendar.andreumoran.dev/mcp --header "Authorization: Bearer <token>"
+```
+
+Any client that can send an `Authorization: Bearer` header works. Tools: `get_day`, `list_entries` (all tokens) and `add_due_item`, `remove_due_item`, `set_priorities`, `clear_day` (read and write tokens). Writes change only the one item you ask for, follow the same limits as the app, and reach your devices through the normal sync. Tokens work only on `/mcp` (never on the account API), are rate limited, can be revoked at any time, and are deleted with the account. Anything an agent reads is sent to that agent's model provider. An agent write and a device edit to the same day made within moments of each other follow the usual rule: the later one wins.
+
 ### Local development
 
 ```bash

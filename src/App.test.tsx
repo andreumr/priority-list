@@ -105,6 +105,12 @@ describe('App integration', () => {
   });
 
   describe('sync', () => {
+    const fakeAgentApi = () => ({
+      list: vi.fn().mockResolvedValue({ tokens: [], max: 10 }),
+      create: vi.fn(),
+      revoke: vi.fn(),
+    });
+
     const signedInAuth = (): AuthApi => ({
       restore: vi.fn().mockResolvedValue({ id: 'u1', email: 'anna@example.com' }),
       startEmail: vi.fn(),
@@ -173,7 +179,7 @@ describe('App integration', () => {
       const auth = signedInAuth();
       const dbName = `app-sync-del-${Math.random().toString(36).slice(2)}`;
       const repo = new IndexedDbDayRepository(dbName);
-      render(<App repository={repo} todayIso="2026-12-04" auth={auth} syncApi={api} />);
+      render(<App repository={repo} todayIso="2026-12-04" auth={auth} syncApi={api} agentTokensApi={fakeAgentApi()} />);
       expect(await screen.findByText('Keep me')).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Settings' }));
@@ -249,7 +255,7 @@ describe('App integration', () => {
       const user = userEvent.setup();
       const { api } = makeSyncApi();
       const repo = new IndexedDbDayRepository(`app-settings-${Math.random().toString(36).slice(2)}`);
-      render(<App repository={repo} todayIso="2026-12-04" auth={signedInAuth()} syncApi={api} />);
+      render(<App repository={repo} todayIso="2026-12-04" auth={signedInAuth()} syncApi={api} agentTokensApi={fakeAgentApi()} />);
       await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^synced$/i));
 
       const header = document.querySelector('header.app-header') as HTMLElement;
