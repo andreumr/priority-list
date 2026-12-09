@@ -16,6 +16,12 @@ npm test
 npm run build
 ```
 
+## Install and offline use
+
+The app is an installable web app (manifest, icons and a service worker via `vite-plugin-pwa`). After one online visit it opens with no connection, using the entries stored on the device; a signed-in device stays signed in offline and syncs when the connection returns. `/api/*` is never cached. A new version downloads in the background and takes effect the next time the app is fully closed and reopened, so a session in progress is never reloaded.
+
+The icons are rendered from `public/icon.svg`; to regenerate them run `npx -p playwright-core node scripts/render-icons.mjs`.
+
 ## Cloudflare Workers Deployment (GitHub Actions)
 
 Configured via `wrangler.jsonc` to serve `./dist` using Workers Static Assets with SPA fallback and custom domain routing for `https://prioritycalendar.andreumoran.dev`.

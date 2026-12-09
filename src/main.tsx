@@ -9,3 +9,6 @@ createRoot(document.getElementById('root')!).render(
     <App />
   </StrictMode>,
 );
+
+// Ask the browser to keep local entries when storage runs low. Silent; the answer is not needed.
+void navigator.storage?.persist?.().catch(() => {});

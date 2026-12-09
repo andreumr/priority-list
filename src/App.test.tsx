@@ -221,6 +221,30 @@ describe('App integration', () => {
       expect(screen.queryByRole('button', { name: /local only/i })).toBeNull();
     });
 
+    it('an offline launch stays signed in, shows the entries and keeps edits pending', async () => {
+      const failing: SyncApi = {
+        push: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+        pull: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+      };
+      document.cookie = 'pc_signed_in=1; Path=/';
+      localStorage.setItem('pc_last_user', JSON.stringify({ id: 'u1', email: 'anna@example.com' }));
+      const offlineFetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+      const dbName = `app-offline-launch-${Math.random().toString(36).slice(2)}`;
+      const seed = new IndexedDbDayRepository(dbName);
+      await seed.saveDay({ date: '2026-12-05', dueItems: ['Written offline'], priorities: [] });
+      try {
+        render(<App repository={new IndexedDbDayRepository(dbName)} todayIso="2026-12-04" syncApi={failing} />);
+        expect(await screen.findByRole('button', { name: 'anna@example.com' })).toBeInTheDocument();
+        expect(await screen.findByText('Written offline')).toBeInTheDocument();
+        await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/offline.*pending/i));
+        expect(screen.queryByRole('button', { name: /^sign in$/i })).toBeNull();
+      } finally {
+        offlineFetch.mockRestore();
+        document.cookie = 'pc_signed_in=; Max-Age=0; Path=/';
+        localStorage.clear();
+      }
+    });
+
     it('shows Offline · pending when the network is unreachable with unsent edits', async () => {
       const failing: SyncApi = {
         push: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),

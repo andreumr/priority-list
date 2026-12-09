@@ -2,6 +2,7 @@ import { AuthError, createAuthApi } from './auth';
 
 afterEach(() => {
   document.cookie = 'pc_signed_in=; Max-Age=0; Path=/';
+  localStorage.clear();
 });
 
 describe('createAuthApi', () => {
@@ -54,6 +55,61 @@ describe('createAuthApi', () => {
     await expect(api.deleteAccount('x@b.co')).rejects.toMatchObject({
       code: 'confirmation_mismatch',
       message: expect.stringMatching(/does not match/i),
+    });
+  });
+
+  describe('restore() when the network is unreachable', () => {
+    const me = { id: 'u', email: 'a@b.co' };
+    const online = () =>
+      vi.fn().mockResolvedValue(new Response(JSON.stringify({ user: me }), { status: 200 }));
+
+    it('keeps the last known user on a network failure', async () => {
+      document.cookie = 'pc_signed_in=1; Path=/';
+      await createAuthApi(online() as unknown as typeof fetch).restore();
+      const offline = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+      expect(await createAuthApi(offline as unknown as typeof fetch).restore()).toEqual(me);
+    });
+
+    it('keeps the last known user when the server errors', async () => {
+      document.cookie = 'pc_signed_in=1; Path=/';
+      await createAuthApi(online() as unknown as typeof fetch).restore();
+      const broken = vi.fn().mockResolvedValue(new Response('{"error":"boom"}', { status: 503 }));
+      expect(await createAuthApi(broken as unknown as typeof fetch).restore()).toEqual(me);
+    });
+
+    it('signs out when the server rejects the session, and forgets the user', async () => {
+      document.cookie = 'pc_signed_in=1; Path=/';
+      await createAuthApi(online() as unknown as typeof fetch).restore();
+      const rejected = vi.fn().mockResolvedValue(new Response('{"error":"unauthorized"}', { status: 401 }));
+      expect(await createAuthApi(rejected as unknown as typeof fetch).restore()).toBeNull();
+      const offline = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+      expect(await createAuthApi(offline as unknown as typeof fetch).restore()).toBeNull();
+    });
+
+    it('returns null offline when no user was ever remembered', async () => {
+      document.cookie = 'pc_signed_in=1; Path=/';
+      const offline = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
+      expect(await createAuthApi(offline as unknown as typeof fetch).restore()).toBeNull();
+    });
+
+    it('never remembers or restores a user for a visitor who never signed in', async () => {
+      localStorage.setItem('pc_last_user', JSON.stringify(me));
+      const fetchImpl = vi.fn();
+      expect(await createAuthApi(fetchImpl as unknown as typeof fetch).restore()).toBeNull();
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(localStorage.getItem('pc_last_user')).toBeNull();
+    });
+
+    it('forgets the user on sign out and account deletion', async () => {
+      document.cookie = 'pc_signed_in=1; Path=/';
+      for (const action of ['signOut', 'deleteAccount'] as const) {
+        const ok = vi.fn().mockResolvedValue(new Response('{"ok":true}', { status: 200 }));
+        localStorage.setItem('pc_last_user', JSON.stringify(me));
+        const api = createAuthApi(ok as unknown as typeof fetch);
+        if (action === 'signOut') await api.signOut();
+        else await api.deleteAccount('a@b.co');
+        expect(localStorage.getItem('pc_last_user')).toBeNull();
+      }
     });
   });
 });
