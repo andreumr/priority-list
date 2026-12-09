@@ -11,7 +11,7 @@ export default defineConfig({
       // so a running session (and any text typed in the day editor) is never reloaded under the user.
       registerType: 'prompt',
       injectRegister: 'script',
-      includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+      includeAssets: ['icon.svg', 'favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         name: 'Priority Calendar',
         short_name: 'Priority Calendar',

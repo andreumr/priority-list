@@ -55,18 +55,49 @@ input {
   gap: var(--space-2);
 }
 
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.app-mark {
+  flex: 0 0 auto;
+  display: block;
+}
+
+/* The title text only shows when every header item fits; below that it stays for assistive technology. */
 .app-title {
   margin: 0;
   font-size: 1rem;
   font-weight: 600;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+}
+
+@media (min-width: 420px) {
+  .app-title {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+    clip-path: none;
+  }
 }
 
 .app-actions {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: var(--space-2);
-  min-width: 0;
 }
 
 .today-button {
@@ -88,8 +119,8 @@ input {
 .column-headers {
   display: grid;
   grid-template-columns: var(--col-date-width) 1fr var(--col-priority-width);
-  align-items: center;
-  padding: 4px var(--space-2);
+  align-items: stretch;
+  padding: 0 var(--space-2);
   border-top: 1px solid var(--color-border);
   background-color: var(--color-surface-subtle);
   font-size: 0.6875rem;
@@ -99,8 +130,16 @@ input {
   color: var(--color-text-muted);
 }
 
-.column-header-priority {
+.column-headers > span {
+  display: flex;
+  align-items: center;
+  padding: 4px 0;
+}
+
+/* Same dividers as the rows: the line is the left edge of the Due / Events and Priority columns. */
+.column-headers > span + span {
   padding-left: var(--space-2);
+  border-left: 1px solid var(--color-border);
 }
 
 .timeline-viewport {
