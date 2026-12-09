@@ -75,7 +75,9 @@ describe('Timeline', () => {
     );
 
     const viewport = container.querySelector('.timeline-viewport') as HTMLElement;
-    const initialRowCount = container.querySelectorAll('.day-row').length;
+    const list = container.querySelector('.timeline-list') as HTMLElement;
+    const totalDays = () => Number(list.dataset.totalDays);
+    const initialRowCount = totalDays();
 
     Object.defineProperty(viewport, 'clientHeight', { value: 700, configurable: true });
     Object.defineProperty(viewport, 'scrollHeight', {
@@ -86,10 +88,57 @@ describe('Timeline', () => {
     viewport.scrollTop = 100;
     fireEvent.scroll(viewport);
 
-    const updatedRowCount = container.querySelectorAll('.day-row').length;
-    expect(updatedRowCount).toBe(initialRowCount + 60);
+    expect(totalDays()).toBe(initialRowCount + 60);
     // 100 + (60 * 68) = 4180
     expect(viewport.scrollTop).toBe(100 + 60 * 68);
+  });
+
+  it('renders only a bounded window of rows however far the range has been extended', () => {
+    const { container } = render(
+      <Timeline
+        todayIso={todayIso}
+        records={records}
+        dayHeight={68}
+        onDayHeightChange={() => {}}
+        onSelectDay={() => {}}
+        scrollToTodaySignal={0}
+      />,
+    );
+    const viewport = container.querySelector('.timeline-viewport') as HTMLElement;
+    const list = container.querySelector('.timeline-list') as HTMLElement;
+    Object.defineProperty(viewport, 'clientHeight', { value: 700, configurable: true });
+
+    for (let i = 0; i < 10; i += 1) {
+      Object.defineProperty(viewport, 'scrollHeight', {
+        value: Number(list.dataset.totalDays) * 68,
+        configurable: true,
+      });
+      viewport.scrollTop = 100;
+      fireEvent.scroll(viewport);
+    }
+
+    expect(Number(list.dataset.totalDays)).toBeGreaterThan(600);
+    expect(container.querySelectorAll('.day-row').length).toBeLessThan(40);
+  });
+
+  it('reports a bounded load range instead of the whole extended range', () => {
+    const onLoadRangeChange = vi.fn();
+    render(
+      <Timeline
+        todayIso={todayIso}
+        records={records}
+        dayHeight={68}
+        onDayHeightChange={() => {}}
+        onSelectDay={() => {}}
+        scrollToTodaySignal={0}
+        onLoadRangeChange={onLoadRangeChange}
+      />,
+    );
+    const [start, end] = onLoadRangeChange.mock.calls.at(-1)!;
+    expect(start <= todayIso && end >= todayIso).toBe(true);
+    // Far narrower than the 240-day initial range.
+    const days = (new Date(end).getTime() - new Date(start).getTime()) / 86_400_000;
+    expect(days).toBeLessThan(150);
   });
 
   it('keeps all 3 due items rendered as 3 distinct pills at minimum zoom without (+N) collapse', () => {

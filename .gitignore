@@ -4,3 +4,4 @@ dist-ssr
 .wrangler
 *.local
 .DS_Store
+example.txt
