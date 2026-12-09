@@ -5,6 +5,7 @@ import { AccountMenu } from './AccountMenu';
 import { AuthError } from '../lib/auth';
 import type { AuthApi, AuthUser } from '../lib/auth';
 import type { AgentTokensApi } from '../lib/agentTokens';
+import type { ThemePreference } from '../lib/theme';
 
 function makeApi(overrides: Partial<AuthApi> = {}): AuthApi {
   return {
@@ -25,14 +26,25 @@ function Harness({
   initial = null,
   onAccountDeleted,
   agentTokens,
+  appearance,
 }: {
   api: AuthApi;
   initial?: AuthUser | null;
   onAccountDeleted?: () => Promise<void> | void;
   agentTokens?: AgentTokensApi;
+  appearance?: { value: ThemePreference; onChange: (value: ThemePreference) => void };
 }) {
   const [user, setUser] = useState<AuthUser | null>(initial);
-  return <AccountMenu api={api} user={user} onUserChange={setUser} onAccountDeleted={onAccountDeleted} agentTokens={agentTokens} />;
+  return (
+    <AccountMenu
+      api={api}
+      user={user}
+      onUserChange={setUser}
+      onAccountDeleted={onAccountDeleted}
+      agentTokens={agentTokens}
+      appearance={appearance}
+    />
+  );
 }
 
 describe('AccountMenu', () => {
@@ -178,10 +190,11 @@ describe('AccountMenu', () => {
   describe('header entry points and settings sheet', () => {
     const signedIn = { id: 'u1', email: 'anna.with.a.rather.long.address@example.com' };
 
-    it('signed out: shows Sign in and no Settings button', () => {
+    it('signed out: shows both Sign in and a Settings button, Sign in first', () => {
       render(<Harness api={makeApi()} />);
-      expect(screen.getByRole('button', { name: /^sign in$/i })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull();
+      const signIn = screen.getByRole('button', { name: /^sign in$/i });
+      const settings = screen.getByRole('button', { name: 'Settings' });
+      expect(signIn.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
     it('signed in: the header shows a Settings button and not the email', () => {
@@ -204,6 +217,63 @@ describe('AccountMenu', () => {
       for (const name of [/add a passkey/i, /sign out/i, /^delete account$/i]) {
         expect(screen.getByRole('button', { name })).toBeInTheDocument();
       }
+    });
+
+    describe('Appearance section', () => {
+      const appearanceProps = (value: ThemePreference = 'system') => ({ value, onChange: vi.fn() });
+      const agentApi = (): AgentTokensApi => ({
+        list: vi.fn().mockResolvedValue({ tokens: [], max: 10 }),
+        create: vi.fn(),
+        revoke: vi.fn(),
+      });
+
+      it('signed out: Settings opens a sheet with only the Appearance section', async () => {
+        const user = userEvent.setup();
+        render(<Harness api={makeApi()} appearance={appearanceProps()} agentTokens={agentApi()} />);
+        await user.click(screen.getByRole('button', { name: 'Settings' }));
+        const dialog = screen.getByRole('dialog', { name: 'Settings' });
+        expect(screen.getByRole('heading', { name: 'Appearance' })).toBeInTheDocument();
+        expect(screen.queryByRole('heading', { name: 'Account' })).toBeNull();
+        expect(screen.queryByRole('heading', { name: 'Agent access' })).toBeNull();
+        expect(dialog).not.toHaveTextContent(/signed in as/i);
+      });
+
+      it('shows System, Light and Dark with the current choice selected', async () => {
+        const user = userEvent.setup();
+        render(<Harness api={makeApi()} initial={signedIn} appearance={appearanceProps('light')} />);
+        await user.click(screen.getByRole('button', { name: 'Settings' }));
+        expect(screen.getByRole('radio', { name: 'System' })).not.toBeChecked();
+        expect(screen.getByRole('radio', { name: 'Light' })).toBeChecked();
+        expect(screen.getByRole('radio', { name: 'Dark' })).not.toBeChecked();
+      });
+
+      it('choosing Dark reports it immediately', async () => {
+        const user = userEvent.setup();
+        const appearance = appearanceProps();
+        render(<Harness api={makeApi()} appearance={appearance} />);
+        await user.click(screen.getByRole('button', { name: 'Settings' }));
+        await user.click(screen.getByRole('radio', { name: 'Dark' }));
+        expect(appearance.onChange).toHaveBeenCalledWith('dark');
+      });
+
+      it('can be changed from the keyboard', async () => {
+        const user = userEvent.setup();
+        const appearance = appearanceProps();
+        render(<Harness api={makeApi()} appearance={appearance} />);
+        await user.click(screen.getByRole('button', { name: 'Settings' }));
+        screen.getByRole('radio', { name: 'System' }).focus();
+        await user.keyboard('{ArrowRight}');
+        expect(appearance.onChange).toHaveBeenCalledWith('light');
+      });
+
+      it('signed in: Appearance sits after Account and before Agent access', async () => {
+        const user = userEvent.setup();
+        render(<Harness api={makeApi()} initial={signedIn} appearance={appearanceProps()} agentTokens={agentApi()} />);
+        await user.click(screen.getByRole('button', { name: 'Settings' }));
+        const headings = (await screen.findAllByRole('heading', { level: 3 })).map((h) => h.textContent);
+        expect(headings.indexOf('Account')).toBeLessThan(headings.indexOf('Appearance'));
+        expect(headings.indexOf('Appearance')).toBeLessThan(headings.indexOf('Agent access'));
+      });
     });
 
     it('closes the sheet from Close and leaves the header unchanged', async () => {

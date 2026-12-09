@@ -15,10 +15,6 @@
   white-space: nowrap;
 }
 
-.account-button:hover {
-  background-color: var(--color-surface-subtle);
-}
-
 .account-body {
   display: flex;
   flex-direction: column;
@@ -58,9 +54,9 @@
 }
 
 .account-primary {
-  border: 1px solid var(--color-today-accent);
-  background-color: var(--color-today-accent);
-  color: #fff;
+  border: 1px solid var(--color-primary-bg);
+  background-color: var(--color-primary-bg);
+  color: var(--color-primary-text);
 }
 
 .account-secondary {
@@ -83,19 +79,19 @@
 
 .account-error {
   margin: 0;
-  color: #b91c1c;
+  color: var(--color-danger);
   font-size: 0.875rem;
 }
 
 .account-danger {
   appearance: none;
-  border: 1px solid #b91c1c;
+  border: 1px solid var(--color-danger-solid);
   border-radius: var(--radius-sm);
   padding: 8px 12px;
   font-size: 0.875rem;
   font-weight: 500;
   cursor: pointer;
-  background-color: #b91c1c;
+  background-color: var(--color-danger-solid);
   color: #fff;
 }
 
@@ -110,7 +106,7 @@
   background: none;
   padding: 4px 0;
   font-size: 0.8125rem;
-  color: #b91c1c;
+  color: var(--color-danger);
   text-decoration: underline;
   cursor: pointer;
   align-self: flex-start;
@@ -137,10 +133,6 @@
   flex-shrink: 0;
 }
 
-.settings-button:hover {
-  background-color: var(--color-surface-subtle);
-}
-
 .settings-section {
   display: flex;
   flex-direction: column;
@@ -150,4 +142,50 @@
 .settings-email {
   margin: 0;
   overflow-wrap: anywhere;
+}
+
+/* Theme choice: native radios drawn as a segmented control, so keyboard and screen readers work as usual. */
+.theme-options {
+  display: flex;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.theme-option {
+  position: relative;
+  flex: 1 1 0;
+  text-align: center;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.theme-option + .theme-option {
+  border-left: 1px solid var(--color-border-strong);
+}
+
+.theme-option input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.theme-option span {
+  display: block;
+  padding: 8px 12px;
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+
+.theme-option input:checked + span {
+  background-color: var(--color-primary-bg);
+  color: var(--color-primary-text);
+}
+
+.theme-option input:focus-visible + span {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -4px;
 }

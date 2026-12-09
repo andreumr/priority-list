@@ -112,10 +112,6 @@ input {
   cursor: pointer;
 }
 
-.today-button:hover {
-  background-color: var(--color-surface-subtle);
-}
-
 .column-headers {
   display: grid;
   grid-template-columns: var(--col-date-width) 1fr var(--col-priority-width);
@@ -152,4 +148,59 @@ input {
   overscroll-behavior-y: contain;
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
+}
+
+/* Keyboard focus: a neutral ring on every control. */
+:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+button,
+.day-row {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/*
+ * Pointer feedback. Hover tints only apply on devices that can hover, so a touch never leaves a
+ * stuck tint behind; touch devices get a pressed tint that ends when the finger lifts or scrolls.
+ */
+@media (hover: hover) {
+  .today-button:hover,
+  .account-button:hover,
+  .settings-button:hover,
+  .day-row:hover {
+    background-color: var(--color-hover-bg);
+  }
+
+  .day-row-today:hover {
+    background-color: var(--color-today-bg);
+  }
+
+  .sync-status-button:hover {
+    text-decoration: underline;
+  }
+
+  .sheet-remove-button:hover {
+    background-color: var(--color-danger-bg);
+    border-color: var(--color-danger);
+  }
+}
+
+@media (hover: none) {
+  .today-button:active,
+  .account-button:active,
+  .settings-button:active,
+  .day-row:active {
+    background-color: var(--color-hover-bg);
+  }
+
+  .day-row-today:active {
+    background-color: var(--color-today-bg);
+  }
+
+  .sheet-remove-button:active {
+    background-color: var(--color-danger-bg);
+    border-color: var(--color-danger);
+  }
 }

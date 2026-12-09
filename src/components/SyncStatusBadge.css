@@ -7,11 +7,11 @@
 }
 
 .sync-status[data-status='error'] {
-  color: #b91c1c;
+  color: var(--color-danger);
 }
 
 .sync-status[data-status='offline-pending'] {
-  color: #b45309;
+  color: var(--color-warning);
 }
 
 .sync-status-button {
@@ -26,11 +26,7 @@
   cursor: pointer;
 }
 
-.sync-status-button:hover {
-  text-decoration: underline;
-}
-
 .sync-status-button:focus-visible {
-  outline: 2px solid var(--color-today-accent);
+  outline: 2px solid var(--color-focus);
   outline-offset: 1px;
 }
