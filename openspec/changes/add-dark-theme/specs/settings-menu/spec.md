@@ -1,0 +1,37 @@
+## MODIFIED Requirements
+
+### Requirement: Header entry points
+The header SHALL show the application mark and title on its left and, on its right in this order, the sync status, the Today button, a Sign in button while the device is signed out, and the Settings button whether the device is signed in or out, without showing the account email. The title text SHALL appear only when every header item still fits untruncated.
+
+#### Scenario: Signed out
+- **WHEN** the device is signed out
+- **THEN** the header shows a Sign in button and a Settings button; Sign in opens the sign-in options and Settings opens the settings sheet
+
+#### Scenario: Signed in
+- **WHEN** the device is signed in
+- **THEN** the header shows a Settings button and no Sign in button or email address, and activating Settings opens the settings sheet
+
+#### Scenario: Control order
+- **WHEN** the header is shown
+- **THEN** the right-hand items appear as sync status, then Today, then Sign in (only while signed out), then Settings
+
+#### Scenario: Narrow screen
+- **WHEN** the application is shown on a 360 px wide screen, signed in or signed out
+- **THEN** the mark, sync status, Today button, Sign in (when signed out) and Settings button all fit in the header without truncating the sync status, and the title text is not shown
+
+#### Scenario: Wide screen
+- **WHEN** the application is shown on a screen wide enough for the title
+- **THEN** the title text is shown next to the mark and nothing in the header is truncated
+
+## ADDED Requirements
+
+### Requirement: Appearance section
+The settings sheet SHALL include an Appearance section, available whether or not the person is signed in, where they can choose System, Light or Dark, with the current choice shown. While signed out, the sheet SHALL show only this section.
+
+#### Scenario: Choosing a theme
+- **WHEN** the person opens Settings and selects Dark
+- **THEN** the application switches to the dark theme immediately and Dark is shown as selected
+
+#### Scenario: Signed out
+- **WHEN** a signed-out person opens Settings
+- **THEN** they see the Appearance section and no account or agent access controls
