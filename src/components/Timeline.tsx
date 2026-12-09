@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { addDays, diffDays, formatDayLabel, generateDateRange } from '../lib/dates';
 import type { DayRecordMap } from '../lib/repository';
@@ -10,6 +10,7 @@ import {
   getTouchMidpointY,
   getZoomMode,
 } from '../lib/zoom';
+import { OVERSCAN_VIEWPORTS, computeLoadRange, computeVisibleWindow } from '../lib/window';
 import './Timeline.css';
 
 const INITIAL_PAST_DAYS = 60;
@@ -24,7 +25,8 @@ export interface TimelineProps {
   onDayHeightChange: (nextHeight: number) => void;
   onSelectDay: (iso: string) => void;
   scrollToTodaySignal: number;
-  onRangeChange?: (startIso: string, endIso: string) => void;
+  /** Reports the date window (visible rows plus buffer) whose records should be loaded. */
+  onLoadRangeChange?: (startIso: string, endIso: string) => void;
 }
 
 export function Timeline({
@@ -34,10 +36,12 @@ export function Timeline({
   onDayHeightChange,
   onSelectDay,
   scrollToTodaySignal,
-  onRangeChange,
+  onLoadRangeChange,
 }: TimelineProps) {
   const [rangeStart, setRangeStart] = useState(() => addDays(todayIso, -INITIAL_PAST_DAYS));
   const [rangeEnd, setRangeEnd] = useState(() => addDays(todayIso, INITIAL_FUTURE_DAYS));
+
+  const [metrics, setMetrics] = useState({ scrollTop: 0, viewportHeight: 0 });
 
   const viewportRef = useRef<HTMLElement>(null);
   const didInitialScrollRef = useRef(false);
@@ -58,9 +62,51 @@ export function Timeline({
     return generateDateRange(rangeStart, count);
   }, [rangeStart, rangeEnd]);
 
+  const syncMetrics = useCallback(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const next = {
+      scrollTop: viewport.scrollTop,
+      // jsdom and not-yet-laid-out viewports report 0; fall back to the window height.
+      viewportHeight: viewport.clientHeight || window.innerHeight,
+    };
+    setMetrics((prev) =>
+      prev.scrollTop === next.scrollTop && prev.viewportHeight === next.viewportHeight
+        ? prev
+        : next,
+    );
+  }, []);
+
+  const visibleWindow = computeVisibleWindow({
+    scrollTop: metrics.scrollTop,
+    viewportHeight: metrics.viewportHeight || (typeof window === 'undefined' ? 0 : window.innerHeight),
+    rowHeight: dayHeight,
+    totalRows: days.length,
+    overscanRows: Math.max(
+      1,
+      Math.ceil(
+        (OVERSCAN_VIEWPORTS * (metrics.viewportHeight || window.innerHeight)) / dayHeight,
+      ),
+    ),
+  });
+  const renderedDays = days.slice(visibleWindow.first, visibleWindow.last + 1);
+  const firstRenderedIso = renderedDays[0];
+  const lastRenderedIso = renderedDays[renderedDays.length - 1];
+
+  const loadRange =
+    firstRenderedIso && lastRenderedIso
+      ? computeLoadRange(firstRenderedIso, lastRenderedIso, renderedDays.length)
+      : null;
+  const loadStart = loadRange?.startIso;
+  const loadEnd = loadRange?.endIso;
   useEffect(() => {
-    onRangeChange?.(rangeStart, rangeEnd);
-  }, [rangeStart, rangeEnd, onRangeChange]);
+    if (loadStart && loadEnd) onLoadRangeChange?.(loadStart, loadEnd);
+  }, [loadStart, loadEnd, onLoadRangeChange]);
+
+  useEffect(() => {
+    window.addEventListener('resize', syncMetrics);
+    return () => window.removeEventListener('resize', syncMetrics);
+  }, [syncMetrics]);
 
   // Initial launch auto-scroll to Today + explicit "Today" button scroll.
   useLayoutEffect(() => {
@@ -76,8 +122,9 @@ export function Timeline({
         viewport.scrollTop = todayIndex * dayHeightRef.current;
       }
       didInitialScrollRef.current = true;
+      syncMetrics();
     }
-  }, [scrollToTodaySignal, todayIso, rangeStart]);
+  }, [scrollToTodaySignal, todayIso, rangeStart, syncMetrics]);
 
   // Compensate scrollTop when earlier days are prepended above the viewport.
   useLayoutEffect(() => {
@@ -85,7 +132,8 @@ export function Timeline({
     if (!viewport || pendingPrependDeltaRef.current === 0) return;
     viewport.scrollTop += pendingPrependDeltaRef.current;
     pendingPrependDeltaRef.current = 0;
-  }, [rangeStart]);
+    syncMetrics();
+  }, [rangeStart, syncMetrics]);
 
   // Apply anchored scrollTop after dayHeight updates in the DOM.
   useLayoutEffect(() => {
@@ -93,7 +141,8 @@ export function Timeline({
     if (!viewport || pendingZoomScrollTopRef.current === null) return;
     viewport.scrollTop = pendingZoomScrollTopRef.current;
     pendingZoomScrollTopRef.current = null;
-  }, [dayHeight]);
+    syncMetrics();
+  }, [dayHeight, syncMetrics]);
 
   // Attach native non-passive touch & ctrl+wheel listeners for pinch-to-zoom.
   useEffect(() => {
@@ -173,6 +222,7 @@ export function Timeline({
   const handleScroll = () => {
     const viewport = viewportRef.current;
     if (!viewport) return;
+    syncMetrics();
     const thresholdPx = EXTEND_THRESHOLD_ROWS * dayHeightRef.current;
 
     if (viewport.scrollTop < thresholdPx) {
@@ -204,8 +254,15 @@ export function Timeline({
       data-zoom-mode={zoomMode}
       onScroll={handleScroll}
     >
-      <div className="timeline-list">
-        {days.map((iso) => {
+      <div
+        className="timeline-list"
+        data-total-days={days.length}
+        style={{
+          paddingTop: `${visibleWindow.first * dayHeight}px`,
+          paddingBottom: `${Math.max(0, days.length - 1 - visibleWindow.last) * dayHeight}px`,
+        }}
+      >
+        {renderedDays.map((iso) => {
           const label = formatDayLabel(iso);
           const isToday = iso === todayIso;
           const record = records[iso];

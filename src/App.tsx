@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DayEditorSheet } from './components/DayEditorSheet';
 import { Timeline } from './components/Timeline';
-import { addDays, getTodayIso } from './lib/dates';
+import { addDays, getTodayIso, msUntilNextMidnight } from './lib/dates';
 import { createBrowserDayRepository } from './lib/repository';
 import type { DayRecordMap, DayRepository } from './lib/repository';
 import { DEFAULT_DAY_HEIGHT } from './lib/zoom';
@@ -12,11 +12,32 @@ export interface AppProps {
 }
 
 export function App({ repository: providedRepo, todayIso: providedToday }: AppProps) {
-  const todayIso = useMemo(() => providedToday ?? getTodayIso(), [providedToday]);
+  const [currentIso, setCurrentIso] = useState(() => getTodayIso());
+  const todayIso = providedToday ?? currentIso;
   const repository = useMemo(
     () => providedRepo ?? createBrowserDayRepository(),
     [providedRepo],
   );
+
+  // Keep "Today" correct while the app stays open: refresh at local midnight and on refocus.
+  useEffect(() => {
+    if (providedToday) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      setCurrentIso(getTodayIso());
+      clearTimeout(timer);
+      timer = setTimeout(refresh, msUntilNextMidnight() + 1000);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    timer = setTimeout(refresh, msUntilNextMidnight() + 1000);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [providedToday]);
 
   const [records, setRecords] = useState<DayRecordMap>({});
   const [dayHeight, setDayHeight] = useState(DEFAULT_DAY_HEIGHT);
@@ -39,7 +60,7 @@ export function App({ repository: providedRepo, todayIso: providedToday }: AppPr
     };
   }, [repository, loadedRange]);
 
-  const handleRangeChange = useCallback((startIso: string, endIso: string) => {
+  const handleLoadRangeChange = useCallback((startIso: string, endIso: string) => {
     setLoadedRange((prev) => {
       if (prev.startIso === startIso && prev.endIso === endIso) return prev;
       return { startIso, endIso };
@@ -95,7 +116,7 @@ export function App({ repository: providedRepo, todayIso: providedToday }: AppPr
         onDayHeightChange={setDayHeight}
         onSelectDay={setSelectedDate}
         scrollToTodaySignal={scrollToTodaySignal}
-        onRangeChange={handleRangeChange}
+        onLoadRangeChange={handleLoadRangeChange}
       />
 
       {selectedDate && (

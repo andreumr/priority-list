@@ -49,6 +49,14 @@ export function getTodayIso(now: Date = new Date()): string {
 }
 
 /**
+ * Milliseconds from `now` until the next local midnight.
+ */
+export function msUntilNextMidnight(now: Date = new Date()): number {
+  const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return next.getTime() - now.getTime();
+}
+
+/**
  * Shifts a canonical YYYY-MM-DD date by a signed number of calendar days.
  */
 export function addDays(iso: string, delta: number): string {
