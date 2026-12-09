@@ -176,7 +176,7 @@ describe('App integration', () => {
       render(<App repository={repo} todayIso="2026-12-04" auth={auth} syncApi={api} />);
       expect(await screen.findByText('Keep me')).toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: 'anna@example.com' }));
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
       await user.click(screen.getByRole('button', { name: /^delete account$/i }));
       await user.type(screen.getByLabelText(/type your email/i), 'anna@example.com');
       await user.click(screen.getByRole('button', { name: /delete my account/i }));
@@ -234,7 +234,7 @@ describe('App integration', () => {
       await seed.saveDay({ date: '2026-12-05', dueItems: ['Written offline'], priorities: [] });
       try {
         render(<App repository={new IndexedDbDayRepository(dbName)} todayIso="2026-12-04" syncApi={failing} />);
-        expect(await screen.findByRole('button', { name: 'anna@example.com' })).toBeInTheDocument();
+        expect(await screen.findByRole('button', { name: 'Settings' })).toBeInTheDocument();
         expect(await screen.findByText('Written offline')).toBeInTheDocument();
         await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/offline.*pending/i));
         expect(screen.queryByRole('button', { name: /^sign in$/i })).toBeNull();
@@ -243,6 +243,19 @@ describe('App integration', () => {
         document.cookie = 'pc_signed_in=; Max-Age=0; Path=/';
         localStorage.clear();
       }
+    });
+
+    it('keeps the account email out of the header and shows it in the settings sheet', async () => {
+      const user = userEvent.setup();
+      const { api } = makeSyncApi();
+      const repo = new IndexedDbDayRepository(`app-settings-${Math.random().toString(36).slice(2)}`);
+      render(<App repository={repo} todayIso="2026-12-04" auth={signedInAuth()} syncApi={api} />);
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^synced$/i));
+
+      const header = document.querySelector('header.app-header') as HTMLElement;
+      expect(header).not.toHaveTextContent('anna@example.com');
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
+      expect(screen.getByRole('dialog', { name: 'Settings' })).toHaveTextContent('anna@example.com');
     });
 
     it('shows Offline · pending when the network is unreachable with unsent edits', async () => {

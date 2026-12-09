@@ -62,7 +62,7 @@ Entries always live in the browser's IndexedDB; the UI never waits on the networ
 
 ### Deleting an account
 
-The account menu has **Delete account**. After typing your email to confirm, the account, its passkeys and everything synced to the server are permanently removed. Entries stored on your devices are kept, and other signed-in devices are signed out the next time they sync. Signing up again with the same email creates a fresh, empty account.
+While signed in, the gear in the header opens **Settings**, whose Account section shows who you are signed in as and offers adding a passkey, signing out and **Delete account** (signed out, the header shows **Sign in** instead). After typing your email to confirm, the account, its passkeys and everything synced to the server are permanently removed. Entries stored on your devices are kept, and other signed-in devices are signed out the next time they sync. Signing up again with the same email creates a fresh, empty account.
 
 ### Local development
 

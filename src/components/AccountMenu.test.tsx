@@ -54,7 +54,7 @@ describe('AccountMenu', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
-    expect(screen.getByRole('button', { name: 'anna@example.com' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
   });
 
   it('shows an error and stays on the code step when the code is wrong', async () => {
@@ -95,7 +95,7 @@ describe('AccountMenu', () => {
     render(<Harness api={api} />);
     await user.click(screen.getByRole('button', { name: /^sign in$/i }));
     await user.click(screen.getByRole('button', { name: /sign in with a passkey/i }));
-    expect(await screen.findByRole('button', { name: 'anna@example.com' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Settings' })).toBeInTheDocument();
   });
 
   it('adds a passkey and signs out from the signed-in menu', async () => {
@@ -103,7 +103,7 @@ describe('AccountMenu', () => {
     const api = makeApi();
     render(<Harness api={api} initial={{ id: 'u1', email: 'anna@example.com' }} />);
 
-    await user.click(screen.getByRole('button', { name: 'anna@example.com' }));
+    await user.click(screen.getByRole('button', { name: 'Settings' }));
     await user.click(screen.getByRole('button', { name: /add a passkey/i }));
     expect(api.addPasskey).toHaveBeenCalled();
     expect(await screen.findByRole('status')).toHaveTextContent(/passkey added/i);
@@ -122,7 +122,7 @@ describe('AccountMenu', () => {
       const onAccountDeleted = vi.fn().mockResolvedValue(undefined);
       render(<Harness api={api} initial={signedIn} onAccountDeleted={onAccountDeleted} />);
 
-      await user.click(screen.getByRole('button', { name: 'anna@example.com' }));
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
       await user.click(screen.getByRole('button', { name: /^delete account$/i }));
       expect(screen.getByText(/entries on your devices are kept/i)).toBeInTheDocument();
 
@@ -150,7 +150,7 @@ describe('AccountMenu', () => {
       const onAccountDeleted = vi.fn();
       render(<Harness api={api} initial={signedIn} onAccountDeleted={onAccountDeleted} />);
 
-      await user.click(screen.getByRole('button', { name: 'anna@example.com' }));
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
       await user.click(screen.getByRole('button', { name: /^delete account$/i }));
       await user.type(screen.getByLabelText(/type your email/i), 'anna@example.com');
       await user.click(screen.getByRole('button', { name: /delete my account/i }));
@@ -164,11 +164,63 @@ describe('AccountMenu', () => {
       const user = userEvent.setup();
       const api = makeApi();
       render(<Harness api={api} initial={signedIn} />);
-      await user.click(screen.getByRole('button', { name: 'anna@example.com' }));
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
       await user.click(screen.getByRole('button', { name: /^delete account$/i }));
       await user.click(screen.getByRole('button', { name: /^cancel$/i }));
       expect(screen.getByRole('button', { name: /sign out/i })).toBeInTheDocument();
       expect(api.deleteAccount).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('header entry points and settings sheet', () => {
+    const signedIn = { id: 'u1', email: 'anna.with.a.rather.long.address@example.com' };
+
+    it('signed out: shows Sign in and no Settings button', () => {
+      render(<Harness api={makeApi()} />);
+      expect(screen.getByRole('button', { name: /^sign in$/i })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Settings' })).toBeNull();
+    });
+
+    it('signed in: the header shows a Settings button and not the email', () => {
+      render(<Harness api={makeApi()} initial={signedIn} />);
+      expect(screen.getByRole('button', { name: 'Settings' })).toHaveAttribute('aria-haspopup', 'dialog');
+      expect(screen.queryByText(signedIn.email)).toBeNull();
+      expect(screen.queryByRole('button', { name: /^sign in$/i })).toBeNull();
+    });
+
+    it('opens a Settings sheet with an Account section that shows the email and the account actions', async () => {
+      const user = userEvent.setup();
+      render(<Harness api={makeApi()} initial={signedIn} />);
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
+
+      const dialog = screen.getByRole('dialog', { name: 'Settings' });
+      expect(dialog).toHaveTextContent(/signed in as/i);
+      expect(dialog).toHaveTextContent(signedIn.email);
+      expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Account' })).toBeInTheDocument();
+      for (const name of [/add a passkey/i, /sign out/i, /^delete account$/i]) {
+        expect(screen.getByRole('button', { name })).toBeInTheDocument();
+      }
+    });
+
+    it('closes the sheet from Close and leaves the header unchanged', async () => {
+      const user = userEvent.setup();
+      render(<Harness api={makeApi()} initial={signedIn} />);
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
+      await user.click(screen.getByRole('button', { name: /^close$/i }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+    });
+
+    it('signing out from settings closes the sheet and shows Sign in', async () => {
+      const user = userEvent.setup();
+      const api = makeApi();
+      render(<Harness api={api} initial={signedIn} />);
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
+      await user.click(screen.getByRole('button', { name: /sign out/i }));
+      expect(api.signOut).toHaveBeenCalled();
+      await waitFor(() => expect(screen.getByRole('button', { name: /^sign in$/i })).toBeInTheDocument());
+      expect(screen.queryByRole('dialog')).toBeNull();
     });
   });
 });

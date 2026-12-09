@@ -96,6 +96,7 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted }: Accou
     });
   };
 
+  const isSettings = view === 'menu' || view === 'delete';
   const emailMatches = !!user && confirmEmail.trim().toLowerCase() === user.email.toLowerCase();
 
   return (
@@ -103,11 +104,18 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted }: Accou
       {user ? (
         <button
           type="button"
-          className="account-button"
-          onClick={() => setView(view === 'menu' ? 'closed' : 'menu')}
+          className="settings-button"
+          onClick={() => setView(view === 'menu' || view === 'delete' ? 'closed' : 'menu')}
           aria-haspopup="dialog"
+          aria-label="Settings"
+          title="Settings"
         >
-          {user.email}
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+            <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </g>
+          </svg>
         </button>
       ) : (
         <button type="button" className="account-button" onClick={() => setView('choose')}>
@@ -123,9 +131,14 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted }: Accou
             if (e.target === e.currentTarget) close();
           }}
         >
-          <section className="sheet-panel account-panel" role="dialog" aria-modal="true" aria-label="Account">
+          <section
+            className="sheet-panel account-panel"
+            role="dialog"
+            aria-modal="true"
+            aria-label={isSettings ? 'Settings' : 'Account'}
+          >
             <header className="sheet-header">
-              <h2 className="sheet-title">Account</h2>
+              <h2 className="sheet-title">{isSettings ? 'Settings' : 'Account'}</h2>
               <button type="button" className="sheet-done-button" onClick={close}>
                 Close
               </button>
@@ -196,8 +209,11 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted }: Accou
               )}
 
               {view === 'menu' && user && (
-                <>
-                  <p>
+                <section className="settings-section" aria-labelledby="settings-account-title">
+                  <h3 className="sheet-section-title" id="settings-account-title">
+                    Account
+                  </h3>
+                  <p className="settings-email">
                     Signed in as <strong>{user.email}</strong>
                   </p>
                   <button type="button" className="account-secondary" disabled={busy} onClick={handleAddPasskey}>
@@ -218,7 +234,7 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted }: Accou
                   >
                     Delete account
                   </button>
-                </>
+                </section>
               )}
 
               {view === 'delete' && user && (
