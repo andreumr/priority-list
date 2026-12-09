@@ -2,9 +2,24 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "priority-calendar",
   "compatibility_date": "2026-12-01",
+  "main": "src/worker/index.ts",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "priority-calendar",
+      // Replace with the id printed by `npx wrangler d1 create priority-calendar`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "ALLOWED_ORIGINS": "https://prioritycalendar.andreumoran.dev,http://localhost:8787,http://localhost:5173",
+    "EMAIL_FROM": "Priority Calendar <no-reply@andreumoran.dev>"
   },
   "routes": [
     {

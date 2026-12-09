@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AccountMenu } from './components/AccountMenu';
 import { DayEditorSheet } from './components/DayEditorSheet';
 import { Timeline } from './components/Timeline';
+import { createAuthApi } from './lib/auth';
+import type { AuthApi, AuthUser } from './lib/auth';
 import { addDays, getTodayIso, msUntilNextMidnight } from './lib/dates';
 import { createBrowserDayRepository } from './lib/repository';
 import type { DayRecordMap, DayRepository } from './lib/repository';
@@ -9,9 +12,24 @@ import { DEFAULT_DAY_HEIGHT } from './lib/zoom';
 export interface AppProps {
   repository?: DayRepository;
   todayIso?: string;
+  auth?: AuthApi;
 }
 
-export function App({ repository: providedRepo, todayIso: providedToday }: AppProps) {
+export function App({ repository: providedRepo, todayIso: providedToday, auth: providedAuth }: AppProps) {
+  const auth = useMemo(() => providedAuth ?? createAuthApi(), [providedAuth]);
+  const [user, setUser] = useState<AuthUser | null>(null);
+
+  // Restores an existing session; makes no request when the visitor never signed in.
+  useEffect(() => {
+    let cancelled = false;
+    void auth.restore().then((restored) => {
+      if (!cancelled) setUser(restored);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [auth]);
+
   const [currentIso, setCurrentIso] = useState(() => getTodayIso());
   const todayIso = providedToday ?? currentIso;
   const repository = useMemo(
@@ -93,6 +111,7 @@ export function App({ repository: providedRepo, todayIso: providedToday }: AppPr
         <div className="app-topbar">
           <h1 className="app-title">Priority Calendar</h1>
           <div className="app-actions">
+            <AccountMenu api={auth} user={user} onUserChange={setUser} />
             <button
               type="button"
               className="today-button"

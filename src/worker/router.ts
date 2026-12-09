@@ -1,0 +1,261 @@
+import { issueCode, normalizeEmail, verifyCode } from './codes';
+import { randomToken } from './crypto';
+import { resolveRp } from './origin';
+import type { RpContext } from './origin';
+import { allowHit } from './rateLimit';
+import {
+  clearedCookies,
+  createSession,
+  destroySession,
+  resolveSession,
+  sessionCookies,
+} from './sessions';
+import type { ResolvedSession } from './sessions';
+import type { Env } from './types';
+import {
+  beginAuthentication,
+  beginRegistration,
+  createEnrollToken,
+  finishAuthentication,
+  finishRegistration,
+  readEnrollToken,
+} from './webauthn';
+
+export const CSRF_HEADER = 'x-requested-with';
+export const CSRF_VALUE = 'priority-calendar';
+
+export function json(body: unknown, init: ResponseInit & { cookies?: string[] } = {}): Response {
+  const { cookies, ...rest } = init;
+  const headers = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store' });
+  new Headers(rest.headers).forEach((v, k) => headers.set(k, v));
+  for (const c of cookies ?? []) headers.append('set-cookie', c);
+  return new Response(JSON.stringify(body), { ...rest, headers });
+}
+
+const unauthorized = () => json({ error: 'unauthorized' }, { status: 401 });
+const badRequest = (error = 'bad_request') => json({ error }, { status: 400 });
+
+async function readJson(request: Request): Promise<Record<string, unknown> | null> {
+  try {
+    const body = await request.json();
+    return body && typeof body === 'object' ? (body as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clientIp(request: Request): string {
+  return request.headers.get('cf-connecting-ip') ?? 'unknown';
+}
+
+type Handler = (ctx: Ctx) => Promise<Response>;
+interface Ctx {
+  request: Request;
+  env: Env;
+  now: number;
+  secure: boolean;
+  rp: RpContext | null;
+  session: ResolvedSession | null;
+}
+
+async function startSession(ctx: Ctx, userId: string, body: unknown): Promise<Response> {
+  const token = await createSession(ctx.env.DB, userId, ctx.now);
+  return json(body, { cookies: sessionCookies(token, ctx.secure) });
+}
+
+const routes: Record<string, { method: 'GET' | 'POST'; auth?: boolean; handler: Handler }> = {
+  '/api/health': { method: 'GET', handler: async () => json({ ok: true }) },
+
+  '/api/me': {
+    method: 'GET',
+    auth: true,
+    handler: async (ctx) => json({ user: ctx.session!.user }),
+  },
+
+  '/api/auth/logout': {
+    method: 'POST',
+    handler: async (ctx) => {
+      await destroySession(ctx.env.DB, ctx.request);
+      return json({ ok: true }, { cookies: clearedCookies(ctx.secure) });
+    },
+  },
+
+  // Step 1 of registration / recovery. Always answers the same way so it does not reveal
+  // whether an address is registered or the caller was rate limited.
+  '/api/auth/email/start': {
+    method: 'POST',
+    handler: async (ctx) => {
+      const body = await readJson(ctx.request);
+      const email = normalizeEmail(body?.email);
+      if (!email) return badRequest('invalid_email');
+      try {
+        await issueCode(ctx.env, email, clientIp(ctx.request), ctx.now);
+      } catch (error) {
+        console.error('failed to send code', error);
+      }
+      return json({ ok: true });
+    },
+  },
+
+  // Step 2: exchange a correct code for a single-use enrollment token.
+  '/api/auth/email/verify': {
+    method: 'POST',
+    handler: async (ctx) => {
+      const body = await readJson(ctx.request);
+      const email = normalizeEmail(body?.email);
+      const code = typeof body?.code === 'string' ? body.code.trim() : '';
+      if (!email || !/^\d{6}$/.test(code)) return badRequest('invalid_code');
+      if (!(await allowHit(ctx.env.DB, `verify-ip:${clientIp(ctx.request)}`, 30, 60 * 60 * 1000, ctx.now))) {
+        return json({ error: 'rate_limited' }, { status: 429 });
+      }
+      if (!(await verifyCode(ctx.env.DB, email, code, ctx.now))) return badRequest('invalid_code');
+      const enrollToken = randomToken(32);
+      await createEnrollToken(ctx.env.DB, email, enrollToken, ctx.now);
+      return json({ enrollToken });
+    },
+  },
+
+  // Step 3: WebAuthn registration for a verified email (new account or recovery).
+  '/api/auth/register/options': {
+    method: 'POST',
+    handler: async (ctx) => {
+      if (!ctx.rp) return json({ error: 'origin_not_allowed' }, { status: 403 });
+      const body = await readJson(ctx.request);
+      const enroll = typeof body?.enrollToken === 'string' ? await readEnrollToken(ctx.env.DB, body.enrollToken, ctx.now) : null;
+      if (!enroll) return badRequest('invalid_enrollment');
+      const existing = await ctx.env.DB
+        .prepare('SELECT id FROM users WHERE email = ?')
+        .bind(enroll.email)
+        .first<{ id: string }>();
+      const options = await beginRegistration(
+        ctx.env.DB,
+        ctx.rp,
+        { userId: existing?.id ?? crypto.randomUUID(), email: enroll.email, enrollKey: enroll.key },
+        ctx.now,
+      );
+      return json({ options });
+    },
+  },
+
+  '/api/auth/register/verify': {
+    method: 'POST',
+    handler: async (ctx) => {
+      if (!ctx.rp) return json({ error: 'origin_not_allowed' }, { status: 403 });
+      const body = await readJson(ctx.request);
+      const token = typeof body?.enrollToken === 'string' ? body.enrollToken : '';
+      const enroll = token ? await readEnrollToken(ctx.env.DB, token, ctx.now) : null;
+      if (!enroll || !body?.response) return badRequest('invalid_enrollment');
+      const verified = await finishRegistration(ctx.env.DB, ctx.rp, body.response as never, ctx.now);
+      if (!verified || verified.enrollKey !== enroll.key || verified.email !== enroll.email) {
+        return badRequest('verification_failed');
+      }
+      // Create the account if this email is new; otherwise this is recovery for the existing one.
+      await ctx.env.DB
+        .prepare('INSERT OR IGNORE INTO users (id, email, created_at) VALUES (?, ?, ?)')
+        .bind(verified.userId, verified.email, ctx.now)
+        .run();
+      const user = await ctx.env.DB
+        .prepare('SELECT id, email FROM users WHERE email = ?')
+        .bind(verified.email)
+        .first<{ id: string; email: string }>();
+      if (!user) return badRequest('verification_failed');
+      try {
+        await ctx.env.DB.batch([
+          ctx.env.DB
+            .prepare('INSERT INTO credentials (id, user_id, public_key, counter, transports, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+            .bind(verified.credentialId, user.id, verified.publicKey, verified.counter, verified.transports, ctx.now),
+          ctx.env.DB.prepare('DELETE FROM challenges WHERE key = ?').bind(enroll.key),
+        ]);
+      } catch {
+        return badRequest('verification_failed');
+      }
+      return startSession(ctx, user.id, { user });
+    },
+  },
+
+  // Passkey sign-in (discoverable credentials, no email needed).
+  '/api/auth/login/options': {
+    method: 'POST',
+    handler: async (ctx) => {
+      if (!ctx.rp) return json({ error: 'origin_not_allowed' }, { status: 403 });
+      return json({ options: await beginAuthentication(ctx.env.DB, ctx.rp, ctx.now) });
+    },
+  },
+
+  '/api/auth/login/verify': {
+    method: 'POST',
+    handler: async (ctx) => {
+      if (!ctx.rp) return json({ error: 'origin_not_allowed' }, { status: 403 });
+      const body = await readJson(ctx.request);
+      if (!body?.response) return badRequest();
+      const userId = await finishAuthentication(ctx.env.DB, ctx.rp, body.response as never, ctx.now);
+      if (!userId) return json({ error: 'verification_failed' }, { status: 401 });
+      const user = await ctx.env.DB
+        .prepare('SELECT id, email FROM users WHERE id = ?')
+        .bind(userId)
+        .first<{ id: string; email: string }>();
+      if (!user) return json({ error: 'verification_failed' }, { status: 401 });
+      return startSession(ctx, user.id, { user });
+    },
+  },
+
+  // Add another passkey to the signed-in account.
+  '/api/auth/passkeys/options': {
+    method: 'POST',
+    auth: true,
+    handler: async (ctx) => {
+      if (!ctx.rp) return json({ error: 'origin_not_allowed' }, { status: 403 });
+      const { id, email } = ctx.session!.user;
+      return json({ options: await beginRegistration(ctx.env.DB, ctx.rp, { userId: id, email, enrollKey: null }, ctx.now) });
+    },
+  },
+
+  '/api/auth/passkeys/verify': {
+    method: 'POST',
+    auth: true,
+    handler: async (ctx) => {
+      if (!ctx.rp) return json({ error: 'origin_not_allowed' }, { status: 403 });
+      const body = await readJson(ctx.request);
+      if (!body?.response) return badRequest();
+      const verified = await finishRegistration(ctx.env.DB, ctx.rp, body.response as never, ctx.now);
+      const { id } = ctx.session!.user;
+      if (!verified || verified.userId !== id || verified.enrollKey !== null) {
+        return badRequest('verification_failed');
+      }
+      try {
+        await ctx.env.DB
+          .prepare('INSERT INTO credentials (id, user_id, public_key, counter, transports, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+          .bind(verified.credentialId, id, verified.publicKey, verified.counter, verified.transports, ctx.now)
+          .run();
+      } catch {
+        return badRequest('verification_failed');
+      }
+      return json({ ok: true });
+    },
+  },
+};
+
+export async function handleApi(request: Request, env: Env, now: number = Date.now()): Promise<Response> {
+  const url = new URL(request.url);
+  const route = routes[url.pathname];
+  if (!route) return json({ error: 'not_found' }, { status: 404 });
+  if (request.method !== route.method) return json({ error: 'method_not_allowed' }, { status: 405 });
+
+  const rp = resolveRp(request, env);
+  // Mutating requests must come from our own origin and carry the custom header (CSRF defence).
+  if (request.method !== 'GET') {
+    if (request.headers.get(CSRF_HEADER) !== CSRF_VALUE || !rp) {
+      return json({ error: 'forbidden' }, { status: 403 });
+    }
+  }
+
+  const session = await resolveSession(env.DB, request, now);
+  if (route.auth && !session) return unauthorized();
+
+  const ctx: Ctx = { request, env, now, secure: url.protocol === 'https:', rp, session };
+  const response = await route.handler(ctx);
+  if (session?.renewed) {
+    for (const c of sessionCookies(session.token, ctx.secure)) response.headers.append('set-cookie', c);
+  }
+  return response;
+}

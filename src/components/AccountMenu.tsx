@@ -1,0 +1,208 @@
+import { useState } from 'react';
+import type { FormEvent } from 'react';
+import { AuthError } from '../lib/auth';
+import type { AuthApi, AuthUser } from '../lib/auth';
+import './AccountMenu.css';
+
+type View = 'closed' | 'choose' | 'code' | 'passkey' | 'menu';
+
+export interface AccountMenuProps {
+  api: AuthApi;
+  user: AuthUser | null;
+  onUserChange: (user: AuthUser | null) => void;
+}
+
+export function AccountMenu({ api, user, onUserChange }: AccountMenuProps) {
+  const [view, setView] = useState<View>('closed');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [enrollToken, setEnrollToken] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const close = () => {
+    setView('closed');
+    setError(null);
+    setNotice(null);
+    setCode('');
+    setEnrollToken('');
+  };
+
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+    } catch (e) {
+      setError(e instanceof AuthError ? e.message : 'Something went wrong. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSignIn = () =>
+    run(async () => {
+      onUserChange(await api.signIn());
+      close();
+    });
+
+  const handleSendCode = (e: FormEvent) => {
+    e.preventDefault();
+    return run(async () => {
+      await api.startEmail(email.trim());
+      setView('code');
+    });
+  };
+
+  const handleVerifyCode = (e: FormEvent) => {
+    e.preventDefault();
+    return run(async () => {
+      setEnrollToken(await api.verifyEmail(email.trim(), code.trim()));
+      setView('passkey');
+    });
+  };
+
+  const handleCreatePasskey = () =>
+    run(async () => {
+      onUserChange(await api.registerPasskey(enrollToken));
+      close();
+    });
+
+  const handleAddPasskey = () =>
+    run(async () => {
+      await api.addPasskey();
+      setNotice('Passkey added to your account.');
+    });
+
+  const handleSignOut = () =>
+    run(async () => {
+      await api.signOut();
+      onUserChange(null);
+      close();
+    });
+
+  return (
+    <>
+      {user ? (
+        <button
+          type="button"
+          className="account-button"
+          onClick={() => setView(view === 'menu' ? 'closed' : 'menu')}
+          aria-haspopup="dialog"
+        >
+          {user.email}
+        </button>
+      ) : (
+        <button type="button" className="account-button" onClick={() => setView('choose')}>
+          Sign in
+        </button>
+      )}
+
+      {view !== 'closed' && (
+        <div
+          className="sheet-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) close();
+          }}
+        >
+          <section className="sheet-panel account-panel" role="dialog" aria-modal="true" aria-label="Account">
+            <header className="sheet-header">
+              <h2 className="sheet-title">Account</h2>
+              <button type="button" className="sheet-done-button" onClick={close}>
+                Close
+              </button>
+            </header>
+            <div className="sheet-body account-body">
+              {view === 'choose' && (
+                <>
+                  <button type="button" className="account-primary" disabled={busy} onClick={handleSignIn}>
+                    Sign in with a passkey
+                  </button>
+                  <form onSubmit={handleSendCode} className="account-form">
+                    <h3 className="sheet-section-title">New here, or lost your passkeys?</h3>
+                    <label className="account-label">
+                      Email
+                      <input
+                        type="email"
+                        className="sheet-input"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                        autoComplete="email"
+                        required
+                      />
+                    </label>
+                    <button type="submit" className="account-secondary" disabled={busy}>
+                      Email me a code
+                    </button>
+                  </form>
+                </>
+              )}
+
+              {view === 'code' && (
+                <form onSubmit={handleVerifyCode} className="account-form">
+                  <p>
+                    We sent a 6-digit code to <strong>{email}</strong>. It expires in 10 minutes.
+                  </p>
+                  <label className="account-label">
+                    Verification code
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]{6}"
+                      maxLength={6}
+                      className="sheet-input"
+                      value={code}
+                      onChange={(e) => setCode(e.target.value)}
+                      autoComplete="one-time-code"
+                      required
+                    />
+                  </label>
+                  <button type="submit" className="account-primary" disabled={busy}>
+                    Verify
+                  </button>
+                </form>
+              )}
+
+              {view === 'passkey' && (
+                <>
+                  <p>
+                    Email verified. Create a passkey to finish — you will use it to sign in on this device.
+                  </p>
+                  <p className="account-warning">
+                    If you ever lose every passkey and access to this email, the account cannot be recovered.
+                  </p>
+                  <button type="button" className="account-primary" disabled={busy} onClick={handleCreatePasskey}>
+                    Create passkey
+                  </button>
+                </>
+              )}
+
+              {view === 'menu' && user && (
+                <>
+                  <p>
+                    Signed in as <strong>{user.email}</strong>
+                  </p>
+                  <button type="button" className="account-secondary" disabled={busy} onClick={handleAddPasskey}>
+                    Add a passkey
+                  </button>
+                  <button type="button" className="account-secondary" disabled={busy} onClick={handleSignOut}>
+                    Sign out
+                  </button>
+                </>
+              )}
+
+              {notice && <p role="status">{notice}</p>}
+              {error && (
+                <p role="alert" className="account-error">
+                  {error}
+                </p>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
+    </>
+  );
+}
