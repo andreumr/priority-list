@@ -189,7 +189,7 @@ describe('App integration', () => {
 
       expect(auth.deleteAccount).toHaveBeenCalledWith('anna@example.com');
       await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/local only/i));
-      expect(screen.getByRole('button', { name: /^sign in$/i })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: /^sign in$/i })).toBeInTheDocument();
       expect(screen.getByText('Keep me')).toBeInTheDocument();
 
       const stored = await new IndexedDbDayRepository(dbName).loadRange('2026-01-01', '2026-12-31');
