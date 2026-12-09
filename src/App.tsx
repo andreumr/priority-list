@@ -10,6 +10,8 @@ import type { AuthApi, AuthUser } from './lib/auth';
 import { addDays, getTodayIso, msUntilNextMidnight } from './lib/dates';
 import { createBrowserDayRepository } from './lib/repository';
 import type { DayRecordMap, DayRepository, SyncableDayRepository } from './lib/repository';
+import { applyTheme, readThemePreference, saveThemePreference, watchSystemTheme } from './lib/theme';
+import type { ThemePreference } from './lib/theme';
 import { createSyncApi, createSyncEngine } from './lib/sync';
 import type { SyncApi, SyncEngine, SyncStatus } from './lib/sync';
 import { DEFAULT_DAY_HEIGHT } from './lib/zoom';
@@ -32,6 +34,18 @@ export function App({
   const auth = useMemo(() => providedAuth ?? createAuthApi(), [providedAuth]);
   const agentTokensApi = useMemo(() => providedAgentTokensApi ?? createAgentTokensApi(), [providedAgentTokensApi]);
   const [user, setUser] = useState<AuthUser | null>(null);
+
+  // Theme: the saved choice (or the device setting) is applied, and followed live while on "System".
+  const [themePreference, setThemePreference] = useState<ThemePreference>(() => readThemePreference());
+  useEffect(() => {
+    applyTheme(themePreference);
+    if (themePreference !== 'system') return;
+    return watchSystemTheme(() => applyTheme('system'));
+  }, [themePreference]);
+  const chooseTheme = useCallback((preference: ThemePreference) => {
+    saveThemePreference(preference);
+    setThemePreference(preference);
+  }, []);
 
   // Restores an existing session; makes no request when the visitor never signed in.
   useEffect(() => {
@@ -194,6 +208,7 @@ export function App({
               user={user}
               onUserChange={setUser}
               agentTokens={agentTokensApi}
+              appearance={{ value: themePreference, onChange: chooseTheme }}
               onAccountDeleted={async () => {
                 // The account is gone: forget the sync binding but keep every local entry.
                 await engineRef.current?.forgetAccount();

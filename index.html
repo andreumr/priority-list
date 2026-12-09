@@ -4,6 +4,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#fcfcfb" />
+    <script>
+      // Applies the saved theme before the first paint so there is no flash of the wrong one.
+      // Keep the key and colours in step with src/lib/theme.ts (a test checks this).
+      (function () {
+        try {
+          var pref = localStorage.getItem('pc_theme');
+          if (pref === 'light' || pref === 'dark') document.documentElement.setAttribute('data-theme', pref);
+          else pref = 'system';
+          var dark = pref === 'dark' || (pref === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#18181b' : '#fcfcfb');
+        } catch (e) {}
+      })();
+    </script>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Priority Calendar</title>

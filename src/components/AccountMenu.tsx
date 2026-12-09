@@ -4,6 +4,7 @@ import { AuthError } from '../lib/auth';
 import { AgentAccessSection } from './AgentAccessSection';
 import type { AgentTokensApi } from '../lib/agentTokens';
 import type { AuthApi, AuthUser } from '../lib/auth';
+import type { ThemePreference } from '../lib/theme';
 import './AccountMenu.css';
 
 type View = 'closed' | 'choose' | 'code' | 'passkey' | 'menu' | 'delete';
@@ -16,9 +17,17 @@ export interface AccountMenuProps {
   onAccountDeleted?: () => Promise<void> | void;
   /** When given, the settings sheet includes the Agent access section. */
   agentTokens?: AgentTokensApi;
+  /** When given, the settings sheet includes the Appearance section (available signed in or out). */
+  appearance?: { value: ThemePreference; onChange: (value: ThemePreference) => void };
 }
 
-export function AccountMenu({ api, user, onUserChange, onAccountDeleted, agentTokens }: AccountMenuProps) {
+const THEME_OPTIONS: Array<{ value: ThemePreference; label: string }> = [
+  { value: 'system', label: 'System' },
+  { value: 'light', label: 'Light' },
+  { value: 'dark', label: 'Dark' },
+];
+
+export function AccountMenu({ api, user, onUserChange, onAccountDeleted, agentTokens, appearance }: AccountMenuProps) {
   const [view, setView] = useState<View>('closed');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -105,27 +114,26 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted, agentTo
 
   return (
     <>
-      {user ? (
-        <button
-          type="button"
-          className="settings-button"
-          onClick={() => setView(view === 'menu' || view === 'delete' ? 'closed' : 'menu')}
-          aria-haspopup="dialog"
-          aria-label="Settings"
-          title="Settings"
-        >
-          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
-            <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="12" r="3" />
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-            </g>
-          </svg>
-        </button>
-      ) : (
+      {!user && (
         <button type="button" className="account-button" onClick={() => setView('choose')}>
           Sign in
         </button>
       )}
+      <button
+        type="button"
+        className="settings-button"
+        onClick={() => setView(isSettings ? 'closed' : 'menu')}
+        aria-haspopup="dialog"
+        aria-label="Settings"
+        title="Settings"
+      >
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">
+          <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </g>
+        </svg>
+      </button>
 
       {view !== 'closed' && (
         <div
@@ -238,6 +246,28 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted, agentTo
                   >
                     Delete account
                   </button>
+                </section>
+              )}
+
+              {view === 'menu' && appearance && (
+                <section className="settings-section" aria-labelledby="settings-appearance-title">
+                  <h3 className="sheet-section-title" id="settings-appearance-title">
+                    Appearance
+                  </h3>
+                  <div className="theme-options" role="radiogroup" aria-labelledby="settings-appearance-title">
+                    {THEME_OPTIONS.map((option) => (
+                      <label key={option.value} className="theme-option">
+                        <input
+                          type="radio"
+                          name="theme"
+                          value={option.value}
+                          checked={appearance.value === option.value}
+                          onChange={() => appearance.onChange(option.value)}
+                        />
+                        <span>{option.label}</span>
+                      </label>
+                    ))}
+                  </div>
                 </section>
               )}
 

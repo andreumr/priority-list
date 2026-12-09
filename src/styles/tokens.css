@@ -1,29 +1,47 @@
 :root {
-  /* Color palette - crisp minimal paper aesthetic */
-  --color-bg: #fcfcfb;
-  --color-surface: #ffffff;
-  --color-surface-subtle: #f7f7f5;
-  --color-weekend-bg: #f8f8f6;
-  --color-border: #e4e4e7;
-  --color-border-strong: #d4d4d8;
+  /* Follow the device by default; [data-theme] below forces one theme. Each token is defined once with light-dark(). */
+  color-scheme: light dark;
 
-  --color-text: #18181b;
-  --color-text-muted: #71717a;
-  --color-text-faint: #a1a1aa;
+  /* Surfaces and lines */
+  --color-bg: light-dark(#fcfcfb, #0f0f11);
+  --color-surface: light-dark(#ffffff, #18181b);
+  --color-surface-subtle: light-dark(#f7f7f5, #1f1f23);
+  --color-weekend-bg: light-dark(#f8f8f6, #222227);
+  --color-hover-bg: light-dark(#efefec, #2d2d33);
+  --color-border: light-dark(#e4e4e7, #2e2e33);
+  --color-border-strong: light-dark(#d4d4d8, #3f3f46);
+  --color-scrim: light-dark(rgba(24, 24, 27, 0.35), rgba(0, 0, 0, 0.6));
+  --shadow-sheet: light-dark(0 -8px 30px rgba(0, 0, 0, 0.14), 0 -8px 30px rgba(0, 0, 0, 0.5));
 
-  /* Today & accent colors */
-  --color-today-bg: #eff6ff;
-  --color-today-accent: #2563eb;
-  --color-today-border: #bfdbfe;
+  /* Text */
+  --color-text: light-dark(#18181b, #f4f4f5);
+  --color-text-muted: light-dark(#6b6b74, #a1a1aa);
 
-  /* Entry lane tokens */
-  --color-due-bg: #fef3c7;
-  --color-due-border: #fde68a;
-  --color-due-text: #78350f;
+  /* Neutral controls: black on white, inverted in the dark theme. No blue accent. */
+  --color-primary-bg: light-dark(#18181b, #f4f4f5);
+  --color-primary-text: light-dark(#ffffff, #18181b);
+  --color-focus: light-dark(#18181b, #f4f4f5);
 
-  --color-priority-bg: #e0e7ff;
-  --color-priority-border: #c7d2fe;
-  --color-priority-text: #1e3a8a;
+  /* Today highlight (red) */
+  --color-today-bg: light-dark(#fef2f2, #2a1517);
+  --color-today-stripe: light-dark(#dc2626, #ef4444);
+  --color-today-text: light-dark(#b91c1c, #fca5a5);
+  --color-today-border: light-dark(#fecaca, #5b2226);
+
+  /* Entry lanes */
+  --color-due-bg: light-dark(#fef3c7, #3b2a0a);
+  --color-due-border: light-dark(#fde68a, #5b4510);
+  --color-due-text: light-dark(#78350f, #fde68a);
+
+  --color-priority-bg: light-dark(#e0e7ff, #1e2250);
+  --color-priority-border: light-dark(#c7d2fe, #33397a);
+  --color-priority-text: light-dark(#1e3a8a, #c7d2fe);
+
+  /* Status colours */
+  --color-danger: light-dark(#b91c1c, #f87171);
+  --color-danger-bg: light-dark(#fef2f2, #2a1517);
+  --color-danger-solid: #b91c1c;
+  --color-warning: light-dark(#b45309, #fbbf24);
 
   /* Typography */
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
@@ -43,4 +61,12 @@
   --col-date-width: 78px;
   --col-priority-width: 34%;
   --header-height: 76px;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
 }

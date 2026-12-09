@@ -117,14 +117,16 @@ describe('App integration', () => {
       expect(before(mark, screen.getByRole('heading', { name: /priority calendar/i }))).toBe(true);
     });
 
-    it('orders the right-hand items as sync status, Today, then Sign in while signed out', async () => {
+    it('orders the right-hand items as sync status, Today, Sign in, then Settings while signed out', async () => {
       const repo = new IndexedDbDayRepository(`app-order-out-${Math.random().toString(36).slice(2)}`);
       render(<App repository={repo} todayIso="2026-12-04" />);
       const signIn = await screen.findByRole('button', { name: /^sign in$/i });
+      const settings = screen.getByRole('button', { name: 'Settings' });
       const today = screen.getByRole('button', { name: /^today$/i });
       const status = screen.getByRole('status');
       expect(before(status, today)).toBe(true);
       expect(before(today, signIn)).toBe(true);
+      expect(before(signIn, settings)).toBe(true);
     });
 
     it('orders the right-hand items as sync status, Today, then Settings while signed in', async () => {
@@ -149,6 +151,33 @@ describe('App integration', () => {
       const status = screen.getByRole('status');
       expect(before(status, today)).toBe(true);
       expect(before(today, settings)).toBe(true);
+    });
+  });
+
+  describe('theme', () => {
+    afterEach(() => {
+      localStorage.clear();
+      document.documentElement.removeAttribute('data-theme');
+    });
+
+    it('applies the saved choice on load, even without an account', async () => {
+      localStorage.setItem('pc_theme', 'dark');
+      const repo = new IndexedDbDayRepository(`app-theme-load-${Math.random().toString(36).slice(2)}`);
+      render(<App repository={repo} todayIso="2026-12-04" />);
+      expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    });
+
+    it('lets a signed-out person choose a theme in Settings, and remembers it', async () => {
+      const user = userEvent.setup();
+      const repo = new IndexedDbDayRepository(`app-theme-pick-${Math.random().toString(36).slice(2)}`);
+      render(<App repository={repo} todayIso="2026-12-04" />);
+      await user.click(await screen.findByRole('button', { name: 'Settings' }));
+      await user.click(screen.getByRole('radio', { name: 'Dark' }));
+      expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+      expect(localStorage.getItem('pc_theme')).toBe('dark');
+      await user.click(screen.getByRole('radio', { name: 'System' }));
+      expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
+      expect(localStorage.getItem('pc_theme')).toBeNull();
     });
   });
 

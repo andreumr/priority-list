@@ -37,21 +37,13 @@
   transition: background-color 120ms ease;
 }
 
-.day-row:hover {
-  background-color: var(--color-surface-subtle);
-}
-
 .day-row-weekend {
   background-color: var(--color-weekend-bg);
 }
 
 .day-row-today {
   background-color: var(--color-today-bg);
-  box-shadow: inset 3px 0 0 var(--color-today-accent);
-}
-
-.day-row-today:hover {
-  background-color: var(--color-today-bg);
+  box-shadow: inset 3px 0 0 var(--color-today-stripe);
 }
 
 .day-date-col {
@@ -78,7 +70,7 @@
 
 .day-row-today .day-weekday,
 .day-row-today .day-dm {
-  color: var(--color-today-accent);
+  color: var(--color-today-text);
 }
 
 .day-due-col,
