@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets a person identify themselves with an email address and passkeys so their planning data can follow them across devices while staying private to them.
+Lets a person identify themselves with an email address and passkeys so that, once data sync exists, their planning data can follow them across devices while staying private to them.
 
 ## ADDED Requirements
 
@@ -40,29 +40,29 @@ The system SHALL let a person who has lost every passkey regain access by provin
 
 #### Scenario: Lost all passkeys
 - **WHEN** a person enters their email and the correct emailed code
-- **THEN** they may register a new passkey and are signed in, with their data intact
+- **THEN** they may register a new passkey and are signed in, with their account intact
 
 ### Requirement: Sign out and session control
 The system SHALL let a person sign out, which ends the session on that device, and SHALL reject API requests that lack a valid session.
 
 #### Scenario: Sign out
 - **WHEN** a signed-in person signs out
-- **THEN** the device is signed out, remote data requests are rejected, and local data remains on the device
+- **THEN** the device is signed out, account API requests are rejected, and local data remains on the device
 
 #### Scenario: Unauthenticated request
-- **WHEN** a request to a data endpoint has no valid session
+- **WHEN** a request to a protected endpoint has no valid session
 - **THEN** the server responds with an authentication error and returns no data
 
 ### Requirement: Per-user data isolation
-The system MUST only ever return or modify day records belonging to the authenticated account.
+The system MUST only ever return or modify account data (credentials, sessions, and any user-owned records) belonging to the authenticated account.
 
-#### Scenario: Another account's records
-- **WHEN** a signed-in person requests or writes records
-- **THEN** only records of their own account are read or changed
+#### Scenario: Another account's resources
+- **WHEN** a signed-in person requests or changes account resources such as their passkeys
+- **THEN** only resources of their own account are read or changed
 
 ### Requirement: Account use is optional
 The application SHALL remain fully usable without an account, storing data only on the device.
 
 #### Scenario: Never signing in
 - **WHEN** a person uses the app without creating an account
-- **THEN** all planning features work and no network request to the data API is made
+- **THEN** all planning features work and no network request to the account API is made
