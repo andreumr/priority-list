@@ -174,7 +174,15 @@ export function App({
           <h1 className="app-title">Priority Calendar</h1>
           <div className="app-actions">
             <SyncStatusBadge status={syncStatus} />
-            <AccountMenu api={auth} user={user} onUserChange={setUser} />
+            <AccountMenu
+              api={auth}
+              user={user}
+              onUserChange={setUser}
+              onAccountDeleted={async () => {
+                // The account is gone: forget the sync binding but keep every local entry.
+                await engineRef.current?.forgetAccount();
+              }}
+            />
             <button
               type="button"
               className="today-button"

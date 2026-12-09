@@ -4,15 +4,17 @@ import { AuthError } from '../lib/auth';
 import type { AuthApi, AuthUser } from '../lib/auth';
 import './AccountMenu.css';
 
-type View = 'closed' | 'choose' | 'code' | 'passkey' | 'menu';
+type View = 'closed' | 'choose' | 'code' | 'passkey' | 'menu' | 'delete';
 
 export interface AccountMenuProps {
   api: AuthApi;
   user: AuthUser | null;
   onUserChange: (user: AuthUser | null) => void;
+  /** Called after the account was deleted on the server, before the user is cleared. */
+  onAccountDeleted?: () => Promise<void> | void;
 }
 
-export function AccountMenu({ api, user, onUserChange }: AccountMenuProps) {
+export function AccountMenu({ api, user, onUserChange, onAccountDeleted }: AccountMenuProps) {
   const [view, setView] = useState<View>('closed');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -20,6 +22,7 @@ export function AccountMenu({ api, user, onUserChange }: AccountMenuProps) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmEmail, setConfirmEmail] = useState('');
 
   const close = () => {
     setView('closed');
@@ -27,6 +30,7 @@ export function AccountMenu({ api, user, onUserChange }: AccountMenuProps) {
     setNotice(null);
     setCode('');
     setEnrollToken('');
+    setConfirmEmail('');
   };
 
   const run = async (action: () => Promise<void>) => {
@@ -81,6 +85,18 @@ export function AccountMenu({ api, user, onUserChange }: AccountMenuProps) {
       onUserChange(null);
       close();
     });
+
+  const handleDeleteAccount = (e: FormEvent) => {
+    e.preventDefault();
+    return run(async () => {
+      await api.deleteAccount(confirmEmail.trim());
+      await onAccountDeleted?.();
+      onUserChange(null);
+      close();
+    });
+  };
+
+  const emailMatches = !!user && confirmEmail.trim().toLowerCase() === user.email.toLowerCase();
 
   return (
     <>
@@ -190,7 +206,49 @@ export function AccountMenu({ api, user, onUserChange }: AccountMenuProps) {
                   <button type="button" className="account-secondary" disabled={busy} onClick={handleSignOut}>
                     Sign out
                   </button>
+                  <button
+                    type="button"
+                    className="account-danger-link"
+                    disabled={busy}
+                    onClick={() => {
+                      setError(null);
+                      setNotice(null);
+                      setView('delete');
+                    }}
+                  >
+                    Delete account
+                  </button>
                 </>
+              )}
+
+              {view === 'delete' && user && (
+                <form onSubmit={handleDeleteAccount} className="account-form">
+                  <h3 className="sheet-section-title">Delete account</h3>
+                  <p>
+                    This permanently deletes <strong>{user.email}</strong>, its passkeys and everything synced to the
+                    server. It cannot be undone.
+                  </p>
+                  <p className="account-warning">
+                    The entries on your devices are kept. Other signed-in devices will be signed out the next time
+                    they sync.
+                  </p>
+                  <label className="account-label">
+                    Type your email to confirm
+                    <input
+                      type="email"
+                      className="sheet-input"
+                      value={confirmEmail}
+                      onChange={(e) => setConfirmEmail(e.target.value)}
+                      autoComplete="off"
+                    />
+                  </label>
+                  <button type="submit" className="account-danger" disabled={busy || !emailMatches}>
+                    Delete my account
+                  </button>
+                  <button type="button" className="account-secondary" disabled={busy} onClick={() => setView('menu')}>
+                    Cancel
+                  </button>
+                </form>
               )}
 
               {notice && <p role="status">{notice}</p>}

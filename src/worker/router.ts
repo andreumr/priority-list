@@ -1,3 +1,4 @@
+import { deleteAccount } from './account';
 import { issueCode, normalizeEmail, verifyCode } from './codes';
 import { randomToken } from './crypto';
 import { resolveRp } from './origin';
@@ -77,6 +78,21 @@ const routes: Record<string, { method: 'GET' | 'POST' | 'ANY'; auth?: boolean; h
     method: 'POST',
     handler: async (ctx) => {
       await destroySession(ctx.env.DB, ctx.request);
+      return json({ ok: true }, { cookies: clearedCookies(ctx.secure) });
+    },
+  },
+
+  // Permanently deletes the signed-in account and its server-side data. Requires the account's
+  // email as an explicit confirmation.
+  '/api/account/delete': {
+    method: 'POST',
+    auth: true,
+    handler: async (ctx) => {
+      const body = await readJson(ctx.request);
+      const confirm = normalizeEmail(body?.confirmEmail);
+      const user = ctx.session!.user;
+      if (!confirm || confirm !== user.email) return badRequest('confirmation_mismatch');
+      await deleteAccount(ctx.env.DB, user);
       return json({ ok: true }, { cookies: clearedCookies(ctx.secure) });
     },
   },
@@ -280,7 +296,8 @@ export async function handleApi(request: Request, env: Env, now: number = Date.n
 
   const ctx: Ctx = { request, env, now, secure: url.protocol === 'https:', rp, session };
   const response = await route.handler(ctx);
-  if (session?.renewed) {
+  // A response that already sets cookies (logout, account deletion) must not get the session back.
+  if (session?.renewed && !response.headers.has('set-cookie')) {
     for (const c of sessionCookies(session.token, ctx.secure)) response.headers.append('set-cookie', c);
   }
   return response;

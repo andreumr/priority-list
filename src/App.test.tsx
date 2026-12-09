@@ -113,6 +113,7 @@ describe('App integration', () => {
       signIn: vi.fn(),
       addPasskey: vi.fn(),
       signOut: vi.fn().mockResolvedValue(undefined),
+      deleteAccount: vi.fn().mockResolvedValue(undefined),
     });
 
     const makeSyncApi = (remote: SyncRecord[] = []) => {
@@ -162,6 +163,31 @@ describe('App integration', () => {
       render(<App repository={repo} todayIso="2026-12-04" auth={signedInAuth()} syncApi={api} />);
       expect(await screen.findByText('From my phone')).toBeInTheDocument();
       expect(screen.getByText('Phone priority')).toBeInTheDocument();
+    });
+
+    it('deleting the account signs out, shows Local only and keeps the entries on screen and in storage', async () => {
+      const user = userEvent.setup();
+      const { api } = makeSyncApi([
+        { date: '2026-12-05', dueItems: ['Keep me'], priorities: [], updatedAt: 5000, deleted: false },
+      ]);
+      const auth = signedInAuth();
+      const dbName = `app-sync-del-${Math.random().toString(36).slice(2)}`;
+      const repo = new IndexedDbDayRepository(dbName);
+      render(<App repository={repo} todayIso="2026-12-04" auth={auth} syncApi={api} />);
+      expect(await screen.findByText('Keep me')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'anna@example.com' }));
+      await user.click(screen.getByRole('button', { name: /^delete account$/i }));
+      await user.type(screen.getByLabelText(/type your email/i), 'anna@example.com');
+      await user.click(screen.getByRole('button', { name: /delete my account/i }));
+
+      expect(auth.deleteAccount).toHaveBeenCalledWith('anna@example.com');
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/local only/i));
+      expect(screen.getByRole('button', { name: /^sign in$/i })).toBeInTheDocument();
+      expect(screen.getByText('Keep me')).toBeInTheDocument();
+
+      const stored = await new IndexedDbDayRepository(dbName).loadRange('2026-01-01', '2026-12-31');
+      expect(stored['2026-12-05'].dueItems).toEqual(['Keep me']);
     });
 
     it('shows Offline · pending when the network is unreachable with unsent edits', async () => {
