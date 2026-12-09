@@ -3,7 +3,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { deleteAccount } from './account';
 import { createAgentToken, revokeAgentToken } from './agentTokens';
-import { mutateDay } from './entries';
+import { applyDayOps, mutateDay } from './entries';
 import { MCP_RATE_LIMIT, handleMcp } from './mcp';
 import { handleApi } from './router';
 import { createSession } from './sessions';
@@ -134,7 +134,7 @@ describe('MCP tools over the protocol', () => {
     expect((await read.listTools()).tools.map((t) => t.name).sort()).toEqual(['get_day', 'list_entries']);
     const write = await connect((await tokenFor('u1', 'write')).token);
     expect((await write.listTools()).tools.map((t) => t.name).sort()).toEqual([
-      'add_due_item', 'clear_day', 'get_day', 'list_entries', 'remove_due_item', 'set_priorities',
+      'add_due_item', 'clear_day', 'get_day', 'list_entries', 'remove_due_item', 'set_priorities', 'update_days',
     ]);
   });
 
@@ -234,6 +234,7 @@ describe('MCP tools over the protocol', () => {
       ['remove_due_item', { date: '2026-12-11', index: 1 }],
       ['set_priorities', { date: '2026-12-11', priorities: ['x'] }],
       ['clear_day', { date: '2026-12-11' }],
+      ['update_days', { days: [{ date: '2026-12-11', add_due_items: ['x'] }] }],
     ] as const) {
       const res = await call(client, name, { ...args });
       expect(res.isError).toBe(true);
@@ -254,6 +255,135 @@ describe('MCP tools over the protocol', () => {
     await call(bob, 'add_due_item', { date: '2026-12-11', text: 'bob' });
     const anna = await connect((await tokenFor('u1', 'read')).token);
     expect((await call(anna, 'get_day', { date: '2026-12-11' })).data.dueItems).toEqual(['anna private']);
+  });
+});
+
+describe('update_days (batch)', () => {
+  const stored = async (date: string) => {
+    const row = await env.DB.prepare('SELECT due_items, priorities, deleted FROM days WHERE user_id = ? AND date = ?')
+      .bind('u1', date)
+      .first<{ due_items: string; priorities: string; deleted: number }>();
+    return row ? { dueItems: JSON.parse(row.due_items), priorities: JSON.parse(row.priorities), deleted: row.deleted === 1 } : null;
+  };
+  const results = (res: { text: string }) => JSON.parse(res.text).results as Array<Record<string, unknown>>;
+
+  it('plans several things on several days in one call and leaves other days alone', async () => {
+    await seedUser('u1');
+    await applyBatch(env.DB, 'u1', [{ date: '2026-12-20', dueItems: ['untouched'], priorities: ['keep'], updatedAt: 1000, deleted: false }], NOW);
+    await applyBatch(env.DB, 'u1', [{ date: '2026-12-15', dueItems: ['old'], priorities: ['old p'], updatedAt: 1000, deleted: false }], NOW);
+    const client = await connect((await tokenFor('u1', 'write')).token);
+    const res = await call(client, 'update_days', {
+      days: [
+        { date: '2026-12-14', add_due_items: ['  Send report ', 'Dentist 17:30'], priorities: ['Finish intro', 'Slides'] },
+        { date: '2026-12-15', clear: true },
+      ],
+    });
+    expect(res.isError).toBe(false);
+    expect(res.data.results).toEqual([
+      { date: '2026-12-14', ok: true, day: { date: '2026-12-14', dueItems: ['Send report', 'Dentist 17:30'], priorities: ['Finish intro', 'Slides'] } },
+      { date: '2026-12-15', ok: true, day: { date: '2026-12-15', dueItems: [], priorities: [] } },
+    ]);
+    expect(await stored('2026-12-14')).toMatchObject({ dueItems: ['Send report', 'Dentist 17:30'], priorities: ['Finish intro', 'Slides'], deleted: false });
+    expect(await stored('2026-12-15')).toMatchObject({ deleted: true });
+    expect(await stored('2026-12-20')).toMatchObject({ dueItems: ['untouched'], priorities: ['keep'] });
+    const pulled = await pullSince(env.DB, 'u1', 0);
+    expect(pulled.records.find((r) => r.date === '2026-12-14')).toMatchObject({ dueItems: ['Send report', 'Dentist 17:30'], deleted: false });
+    expect(pulled.records.find((r) => r.date === '2026-12-15')).toMatchObject({ deleted: true });
+  });
+
+  it('keeps what is not mentioned on a day it changes', async () => {
+    await seedUser('u1');
+    await applyBatch(env.DB, 'u1', [{ date: '2026-12-14', dueItems: ['a', 'b'], priorities: ['p'], updatedAt: 1000, deleted: false }], NOW);
+    const client = await connect((await tokenFor('u1', 'write')).token);
+    await call(client, 'update_days', { days: [{ date: '2026-12-14', add_due_items: ['c'] }] });
+    expect(await stored('2026-12-14')).toMatchObject({ dueItems: ['a', 'b', 'c'], priorities: ['p'] });
+    await call(client, 'update_days', { days: [{ date: '2026-12-14', priorities: [] }] });
+    expect(await stored('2026-12-14')).toMatchObject({ dueItems: ['a', 'b', 'c'], priorities: [] });
+  });
+
+  it('removes by exact text before adding, so a text can be replaced', async () => {
+    await seedUser('u1');
+    await applyBatch(env.DB, 'u1', [{ date: '2026-12-14', dueItems: ['a', 'b', 'a'], priorities: [], updatedAt: 1000, deleted: false }], NOW);
+    const client = await connect((await tokenFor('u1', 'write')).token);
+    const res = await call(client, 'update_days', { days: [{ date: '2026-12-14', remove_due_items: ['a', 'b'], add_due_items: ['b'] }] });
+    expect(res.data.results[0].day.dueItems).toEqual(['a', 'b']);
+  });
+
+  it('clear plus adds and priorities replaces a whole day', async () => {
+    await seedUser('u1');
+    await applyBatch(env.DB, 'u1', [{ date: '2026-12-14', dueItems: ['old'], priorities: ['old p'], updatedAt: 1000, deleted: false }], NOW);
+    const client = await connect((await tokenFor('u1', 'write')).token);
+    const res = await call(client, 'update_days', { days: [{ date: '2026-12-14', clear: true, add_due_items: ['new'], priorities: ['new p'] }] });
+    expect(res.data.results[0].day).toEqual({ date: '2026-12-14', dueItems: ['new'], priorities: ['new p'] });
+  });
+
+  it('one failing day is reported and left unchanged while the others are applied', async () => {
+    await seedUser('u1');
+    await applyBatch(env.DB, 'u1', [{ date: '2026-12-15', dueItems: ['keep me'], priorities: [], updatedAt: 1000, deleted: false }], NOW);
+    const client = await connect((await tokenFor('u1', 'write')).token);
+    const res = await call(client, 'update_days', {
+      days: [
+        { date: '2026-12-14', add_due_items: ['ok'] },
+        { date: '2026-12-15', remove_due_items: ['not there'], add_due_items: ['never added'] },
+        { date: '2026-12-16', priorities: ['a', 'b', 'c'] },
+        { date: '2026-12-17', add_due_items: ['also ok'] },
+      ],
+    });
+    expect(res.isError).toBe(true);
+    const out = results(res);
+    expect(out.map((r) => r.ok)).toEqual([true, false, false, true]);
+    expect(out[1].error).toMatch(/no due item with the text "not there"/);
+    expect(out[2].error).toMatch(/at most 2/);
+    expect(await stored('2026-12-14')).toMatchObject({ dueItems: ['ok'] });
+    expect(await stored('2026-12-15')).toMatchObject({ dueItems: ['keep me'] });
+    expect(await stored('2026-12-16')).toBeNull();
+    expect(await stored('2026-12-17')).toMatchObject({ dueItems: ['also ok'] });
+  });
+
+  it('refuses a malformed batch and writes nothing', async () => {
+    await seedUser('u1');
+    const client = await connect((await tokenFor('u1', 'write')).token);
+    const tooMany = Array.from({ length: 32 }, (_, i) => ({ date: `2027-01-${String(i + 1).padStart(2, '0')}`, add_due_items: ['x'] }));
+    const bad: Array<[unknown[], RegExp]> = [
+      [[], /at least one day/],
+      [[{ date: '2026-02-30', add_due_items: ['x'] }], /real calendar date/],
+      [[{ date: '2026-12-14', add_due_items: ['x'] }, { date: '2026-12-14', priorities: ['y'] }], /more than once/],
+      [[{ date: '2026-12-14' }], /no change/],
+      [[{ date: '2026-12-14', add_due_items: [], clear: false }], /no change/],
+      [[{ date: '2026-12-14', add_due_items: ['x'] }, { date: '2026-12-15' }], /no change/],
+      [tooMany, /at most 31/],
+    ];
+    for (const [days, message] of bad) {
+      const res = await call(client, 'update_days', { days });
+      expect(res.isError).toBe(true);
+      expect(res.text).toMatch(message);
+    }
+    expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM days').first<{ n: number }>())?.n).toBe(0);
+  });
+
+  it('refuses an empty item and an over-long item for that day only', async () => {
+    await seedUser('u1');
+    const client = await connect((await tokenFor('u1', 'write')).token);
+    const res = await call(client, 'update_days', {
+      days: [
+        { date: '2026-12-14', add_due_items: ['   '] },
+        { date: '2026-12-15', add_due_items: ['x'.repeat(2001)] },
+        { date: '2026-12-16', add_due_items: ['fine'] },
+      ],
+    });
+    expect(results(res).map((r) => r.ok)).toEqual([false, false, true]);
+    expect(await stored('2026-12-14')).toBeNull();
+    expect(await stored('2026-12-15')).toBeNull();
+  });
+
+  it("never changes another account's days", async () => {
+    await seedUser('u1');
+    await seedUser('u2');
+    await applyBatch(env.DB, 'u1', [{ date: '2026-12-14', dueItems: ['anna private'], priorities: ['p'], updatedAt: 1000, deleted: false }], NOW);
+    const bob = await connect((await tokenFor('u2', 'write')).token);
+    const res = await call(bob, 'update_days', { days: [{ date: '2026-12-14', clear: true, add_due_items: ['bob'] }] });
+    expect(res.data.results[0].day.dueItems).toEqual(['bob']);
+    expect(await stored('2026-12-14')).toMatchObject({ dueItems: ['anna private'], priorities: ['p'] });
   });
 });
 
@@ -306,5 +436,20 @@ describe('concurrent edit from a device', () => {
     expect(result).toEqual({ ok: false, reason: 'conflict' });
     const stored = await env.DB.prepare('SELECT due_items FROM days WHERE user_id = ?').bind('u1').first<{ due_items: string }>();
     expect(JSON.parse(stored!.due_items)).not.toContain('from the agent');
+  });
+
+  it('a batch reports the racing day as not applied and still applies the others', async () => {
+    await seedUser('u1');
+    const outcomes = await applyDayOps(
+      racingDb(2),
+      'u1',
+      [
+        { date: '2026-12-11', add_due_items: ['from the agent'] },
+        { date: '2026-12-12', add_due_items: ['calm day'] },
+      ],
+      NOW,
+    );
+    expect(outcomes[0]).toMatchObject({ date: '2026-12-11', ok: false });
+    expect(outcomes[1]).toEqual({ date: '2026-12-12', ok: true, day: { date: '2026-12-12', dueItems: ['calm day'], priorities: [] } });
   });
 });

@@ -131,3 +131,75 @@ export async function mutateDay(
   }
   return { ok: false, reason: 'conflict' };
 }
+
+export const MAX_BATCH_DAYS = 31;
+
+/** What to do to one day in a batch. Applied in this order: clear, remove, add, priorities. */
+export interface DayOps {
+  date: string;
+  clear?: boolean;
+  remove_due_items?: string[];
+  add_due_items?: string[];
+  priorities?: string[];
+}
+
+export type DayOutcome = { date: string; ok: true; day: Day } | { date: string; ok: false; error: string };
+
+const hasChange = (op: DayOps) =>
+  op.clear === true || !!op.remove_due_items?.length || !!op.add_due_items?.length || op.priorities !== undefined;
+
+/** Refuses a malformed batch before anything is written. */
+export function validateDayOps(days: DayOps[]): void {
+  if (days.length < 1) throw new EntryError('give at least one day');
+  if (days.length > MAX_BATCH_DAYS) throw new EntryError(`a batch can change at most ${MAX_BATCH_DAYS} days`);
+  const seen = new Set<string>();
+  for (const op of days) {
+    assertDate(op.date);
+    if (seen.has(op.date)) throw new EntryError(`${op.date} appears more than once; put all its changes in one entry`);
+    seen.add(op.date);
+    if (!hasChange(op)) throw new EntryError(`${op.date} has no change to make`);
+  }
+}
+
+/** The change for one day: clear, then remove by exact text, then add, then replace priorities. */
+export function buildDayChange(op: DayOps): (current: Day) => Day {
+  return (current) => {
+    let dueItems = op.clear ? [] : [...current.dueItems];
+    let priorities = op.clear ? [] : [...current.priorities];
+    for (const item of op.remove_due_items ?? []) {
+      const position = dueItems.indexOf(item);
+      if (position < 0) throw new EntryError(`no due item with the text "${item}" on that day`);
+      dueItems = dueItems.filter((_, i) => i !== position);
+    }
+    for (const item of op.add_due_items ?? []) {
+      const trimmed = item.trim();
+      if (!trimmed) throw new EntryError('due item text must not be empty');
+      dueItems.push(trimmed);
+    }
+    if (op.priorities !== undefined) priorities = op.priorities.map((p) => p.trim()).filter(Boolean);
+    return { ...current, dueItems, priorities };
+  };
+}
+
+/**
+ * Applies a batch one day after another. Each day is its own read-modify-write (see mutateDay), so
+ * a day that cannot be changed is left as it was and reported while the others still go through.
+ */
+export async function applyDayOps(db: D1Database, userId: string, days: DayOps[], now: number): Promise<DayOutcome[]> {
+  validateDayOps(days);
+  const outcomes: DayOutcome[] = [];
+  for (const op of days) {
+    try {
+      const result = await mutateDay(db, userId, op.date, buildDayChange(op), now);
+      outcomes.push(
+        result.ok
+          ? { date: op.date, ok: true, day: result.day }
+          : { date: op.date, ok: false, error: 'changed from another device at the same moment; not applied, try again' },
+      );
+    } catch (error) {
+      if (!(error instanceof EntryError)) throw error;
+      outcomes.push({ date: op.date, ok: false, error: error.message });
+    }
+  }
+  return outcomes;
+}
