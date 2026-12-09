@@ -9,11 +9,29 @@ const LABELS: Record<SyncStatus, { text: string; title: string }> = {
   error: { text: 'Sync error', title: 'Sync failed. Your entries are safe on this device and it will retry' },
 };
 
-export function SyncStatusBadge({ status }: { status: SyncStatus }) {
+export interface SyncStatusBadgeProps {
+  status: SyncStatus;
+  /** When given and signed in, the badge is a button that syncs right away. */
+  onSync?: () => void;
+}
+
+export function SyncStatusBadge({ status, onSync }: SyncStatusBadgeProps) {
   const label = LABELS[status];
+  const interactive = !!onSync && status !== 'signed-out';
   return (
-    <span className="sync-status" role="status" data-status={status} title={label.title}>
-      {label.text}
+    <span
+      className="sync-status"
+      role="status"
+      data-status={status}
+      title={interactive ? `${label.title}. Click to sync now` : label.title}
+    >
+      {interactive ? (
+        <button type="button" className="sync-status-button" onClick={onSync}>
+          {label.text}
+        </button>
+      ) : (
+        label.text
+      )}
     </span>
   );
 }

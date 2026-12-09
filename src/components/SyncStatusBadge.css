@@ -12,6 +12,31 @@
   color: #b45309;
 }
 
+.sync-status-button {
+  appearance: none;
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  margin: -2px -4px;
+  font: inherit;
+  color: inherit;
+  max-width: 100%;
+  overflow: inherit;
+  text-overflow: inherit;
+  white-space: inherit;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.sync-status-button:hover {
+  text-decoration: underline;
+}
+
+.sync-status-button:focus-visible {
+  outline: 2px solid var(--color-today-accent);
+  outline-offset: 1px;
+}
+
 @media (max-width: 420px) {
   .sync-status {
     max-width: 5.5rem;
