@@ -1,11 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="106 98 300 300" width="300" height="300">
   <title>Priority Calendar</title>
-  <!-- Tab and in-app mark: the artwork fills the square (install icons live in icon.svg and keep their safe margin). -->
-  <rect x="3" y="4" width="58" height="58" rx="10" fill="#fcfcfb" stroke="#18181b" stroke-width="4"/>
-  <path d="M3 14a10 10 0 0 1 10-10h38a10 10 0 0 1 10 10v8H3z" fill="#18181b"/>
-  <g fill="none" stroke="#dc2626" stroke-width="4.5" stroke-linecap="round">
-    <circle cx="32" cy="42" r="11"/>
-    <path d="M32 27v8M32 49v8M17 42h8M39 42h8"/>
+  <!-- same artwork as icon.svg, cropped to the calendar so it stays legible at tab size -->
+  <rect x="106" y="98" width="300" height="300" rx="40" fill="#18181b"/>
+  <!-- calendar card, kept inside the central safe zone so the icon also works masked -->
+  <rect x="126" y="121" width="260" height="270" rx="26" fill="#fcfcfb"/>
+  <path d="M126 147a26 26 0 0 1 26-26h208a26 26 0 0 1 26 26v38H126z" fill="#e4e4e7"/>
+  <rect x="178" y="104" width="16" height="42" rx="8" fill="#52525b"/>
+  <rect x="318" y="104" width="16" height="42" rx="8" fill="#52525b"/>
+  <g stroke="#d4d4d8" stroke-width="4" stroke-linecap="round">
+    <path d="M130 252h252M130 318h252M213 189v198M299 189v198"/>
   </g>
-  <circle cx="32" cy="42" r="2.8" fill="#dc2626"/>
+  <!-- red crosshair -->
+  <g fill="none" stroke="#dc2626" stroke-linecap="round">
+    <circle cx="256" cy="285" r="62" stroke-width="14"/>
+    <circle cx="256" cy="285" r="26" stroke-width="10"/>
+    <path d="M256 205v38M256 327v38M176 285h38M298 285h38" stroke-width="14"/>
+  </g>
+  <circle cx="256" cy="285" r="8" fill="#dc2626"/>
 </svg>
