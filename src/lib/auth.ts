@@ -7,10 +7,13 @@ export interface AuthUser {
 
 export class AuthError extends Error {
   readonly code: string;
-  constructor(code: string, message?: string) {
+  /** HTTP status of the failed response, when the server answered. */
+  readonly status?: number;
+  constructor(code: string, message?: string, status?: number) {
     super(message ?? code);
     this.name = 'AuthError';
     this.code = code;
+    this.status = status;
   }
 }
 
@@ -30,6 +33,28 @@ export interface AuthApi {
 }
 
 const INDICATOR = 'pc_signed_in=1';
+const LAST_USER_KEY = 'pc_last_user';
+
+/** The last signed-in user, remembered so an offline launch can keep showing the account. */
+function readStoredUser(): AuthUser | null {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LAST_USER_KEY) ?? 'null') as Partial<AuthUser> | null;
+    return parsed && typeof parsed.id === 'string' && typeof parsed.email === 'string'
+      ? { id: parsed.id, email: parsed.email }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function storeUser(user: AuthUser | null): void {
+  try {
+    if (user) localStorage.setItem(LAST_USER_KEY, JSON.stringify(user));
+    else localStorage.removeItem(LAST_USER_KEY);
+  } catch {
+    // Storage unavailable: the offline fallback is simply not available.
+  }
+}
 
 function hasSessionIndicator(): boolean {
   return typeof document !== 'undefined' && document.cookie.split(';').some((c) => c.trim() === INDICATOR);
@@ -68,7 +93,7 @@ export function createAuthApi(fetchImpl: typeof fetch = (...args) => fetch(...ar
     const data = (await res.json().catch(() => ({}))) as { error?: string } & T;
     if (!res.ok) {
       const code = data.error ?? 'unknown';
-      throw new AuthError(code, describe(code));
+      throw new AuthError(code, describe(code), res.status);
     }
     return data;
   }
@@ -85,11 +110,20 @@ export function createAuthApi(fetchImpl: typeof fetch = (...args) => fetch(...ar
 
   return {
     async restore() {
-      if (!hasSessionIndicator()) return null;
+      if (!hasSessionIndicator()) {
+        storeUser(null);
+        return null;
+      }
       try {
         const { user } = await request<{ user: AuthUser }>('/api/me', 'GET');
+        storeUser(user);
         return user;
-      } catch {
+      } catch (error) {
+        // Only an answer from the server that rejects the session ends the signed-in state. With no
+        // network (or a server error) keep the last known user so an offline launch stays signed in.
+        const unreachable = !(error instanceof AuthError) || (error.status ?? 0) >= 500;
+        if (unreachable) return readStoredUser();
+        storeUser(null);
         return null;
       }
     },
@@ -112,12 +146,14 @@ export function createAuthApi(fetchImpl: typeof fetch = (...args) => fetch(...ar
         enrollToken,
         response,
       });
+      storeUser(user);
       return user;
     },
     async signIn() {
       const { options } = await request<{ options: never }>('/api/auth/login/options', 'POST', {});
       const response = await ceremony(() => startAuthentication({ optionsJSON: options }));
       const { user } = await request<{ user: AuthUser }>('/api/auth/login/verify', 'POST', { response });
+      storeUser(user);
       return user;
     },
     async addPasskey() {
@@ -127,9 +163,11 @@ export function createAuthApi(fetchImpl: typeof fetch = (...args) => fetch(...ar
     },
     async signOut() {
       await request('/api/auth/logout', 'POST', {});
+      storeUser(null);
     },
     async deleteAccount(confirmEmail) {
       await request('/api/account/delete', 'POST', { confirmEmail });
+      storeUser(null);
     },
   };
 }
