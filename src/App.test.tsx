@@ -91,4 +91,13 @@ describe('App integration', () => {
       expect(viewport.scrollTop).toBe((60 + 6) * 68);
     });
   });
+
+  it('makes no request to the account API when the visitor never signed in', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const repo = new IndexedDbDayRepository(`app-nofetch-${Math.random().toString(36).slice(2)}`);
+    render(<App repository={repo} todayIso="2026-12-04" />);
+    expect(await screen.findByRole('button', { name: /^sign in$/i })).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
 });

@@ -22,7 +22,7 @@ Configured via `wrangler.jsonc` to serve `./dist` using Workers Static Assets wi
 
 The workflow in `.github/workflows/deploy.yml` runs:
 - **Pull requests to `main`:** `npm ci`, `npm test`, `npm run build`, and `npx wrangler deploy --dry-run` (no credentials needed, nothing is published).
-- **Pushes to `main`:** `npm ci`, `npm test`, `npm run build`, then `npx wrangler deploy`. Deploys run one at a time, in order.
+- **Pushes to `main`:** `npm ci`, `npm test`, `npm run build`, then `npx wrangler d1 migrations apply DB --remote` (pending database migrations) and `npx wrangler deploy`. Deploys run one at a time, in order.
 
 ### Required GitHub Actions secrets
 
@@ -30,8 +30,35 @@ Add these under **GitHub -> Settings -> Secrets and variables -> Actions**:
 
 | Secret | Value |
 | --- | --- |
-| `CLOUDFLARE_API_TOKEN` | API token with **Workers Scripts: Edit** (account) and **DNS: Edit** + **Zone: Read** on the `andreumoran.dev` zone (needed for the custom domain) |
+| `CLOUDFLARE_API_TOKEN` | API token with **Workers Scripts: Edit** and **D1: Edit** (account) and **DNS: Edit** + **Zone: Read** on the `andreumoran.dev` zone (needed for the custom domain) |
 | `CLOUDFLARE_ACCOUNT_ID` | Your Cloudflare account ID (Workers & Pages overview page) |
+
+## Accounts backend (Worker + D1)
+
+Sign-in uses email one-time codes plus passkeys, served by the Worker under `/api/*` with a Cloudflare D1 database. One-time setup:
+
+1. Create the database and copy the printed `database_id` into `wrangler.jsonc` (`d1_databases[0].database_id`). Wrangler may also append a duplicate binding to the file; remove it and keep the `DB` one:
+   ```bash
+   npx wrangler d1 create priority-calendar
+   ```
+2. Create an [SMTP2GO](https://www.smtp2go.com/) API key with permission to send only, and store it as a Worker secret:
+   ```bash
+   npx wrangler secret put SMTP2GO_API_KEY
+   ```
+   Codes are sent from `EMAIL_FROM` in `wrangler.jsonc` (a sender address on a domain verified in SMTP2GO).
+3. Make sure the GitHub token above also has **D1: Edit**. Migrations in `migrations/` are applied automatically before each deploy.
+
+Passkeys are bound to the hostname in `ALLOWED_ORIGINS`; changing the domain later invalidates existing passkeys.
+
+### Local development
+
+```bash
+npm run build
+npx wrangler d1 migrations apply DB --local
+npm run dev:worker           # app + API on http://localhost:8787
+```
+
+With no `SMTP2GO_API_KEY` set, one-time codes are printed in the `wrangler dev` console instead of being emailed. `npm run dev` (Vite) proxies `/api` to port 8787. (`dev:worker` passes `--local-upstream localhost:8787`; without it `wrangler dev` rewrites the request origin to the production domain and passkey origin checks fail.)
 
 Validate the build and Worker configuration locally before pushing:
 
