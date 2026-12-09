@@ -1,20 +1,22 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="106 98 300 300" width="300" height="300">
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" viewBox="0 0 300 300">
+<g transform="translate(-106,-98)"><g>
   <title>Priority Calendar</title>
-  <!-- same artwork as icon.svg, cropped to the calendar so it stays legible at tab size -->
-  <rect x="106" y="98" width="300" height="300" rx="40" fill="#18181b"/>
-  <!-- calendar card, kept inside the central safe zone so the icon also works masked -->
-  <rect x="126" y="121" width="260" height="270" rx="26" fill="#fcfcfb"/>
-  <path d="M126 147a26 26 0 0 1 26-26h208a26 26 0 0 1 26 26v38H126z" fill="#e4e4e7"/>
-  <rect x="178" y="104" width="16" height="42" rx="8" fill="#52525b"/>
-  <rect x="318" y="104" width="16" height="42" rx="8" fill="#52525b"/>
+  
+  
+  
+  <rect x="126" y="121" width="260" height="270" rx="26" fill="#fcfcfb"></rect>
+  <path d="M126 147a26 26 0 0 1 26-26h208a26 26 0 0 1 26 26v38H126z" fill="#e4e4e7"></path>
+  <rect x="178" y="104" width="16" height="42" rx="8" fill="#52525b"></rect>
+  <rect x="318" y="104" width="16" height="42" rx="8" fill="#52525b"></rect>
   <g stroke="#d4d4d8" stroke-width="4" stroke-linecap="round">
-    <path d="M130 252h252M130 318h252M213 189v198M299 189v198"/>
+    <path d="M130 252h252M130 318h252M213 189v198M299 189v198"></path>
   </g>
-  <!-- red crosshair -->
+  
   <g fill="none" stroke="#dc2626" stroke-linecap="round">
-    <circle cx="256" cy="285" r="62" stroke-width="14"/>
-    <circle cx="256" cy="285" r="26" stroke-width="10"/>
-    <path d="M256 205v38M256 327v38M176 285h38M298 285h38" stroke-width="14"/>
+    <circle cx="256" cy="285" r="62" stroke-width="14"></circle>
+    <circle cx="256" cy="285" r="26" stroke-width="10"></circle>
+    <path d="M256 205v38M256 327v38M176 285h38M298 285h38" stroke-width="14"></path>
   </g>
-  <circle cx="256" cy="285" r="8" fill="#dc2626"/>
+  <circle cx="256" cy="285" r="8" fill="#dc2626"></circle>
+</g></g>
 </svg>
