@@ -37,7 +37,7 @@ Add these under **GitHub -> Settings -> Secrets and variables -> Actions**:
 
 Sign-in uses email one-time codes plus passkeys, served by the Worker under `/api/*` with a Cloudflare D1 database. One-time setup:
 
-1. Create the database and copy the printed `database_id` into `wrangler.jsonc` (`d1_databases[0].database_id`):
+1. Create the database and copy the printed `database_id` into `wrangler.jsonc` (`d1_databases[0].database_id`). Wrangler may also append a duplicate binding to the file; remove it and keep the `DB` one:
    ```bash
    npx wrangler d1 create priority-calendar
    ```

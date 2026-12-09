@@ -12,8 +12,7 @@
     {
       "binding": "DB",
       "database_name": "priority-calendar",
-      // Replace with the id printed by `npx wrangler d1 create priority-calendar`.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "beb36206-c53c-4f92-9f3e-1e14877738dd",
       "migrations_dir": "migrations"
     }
   ],
