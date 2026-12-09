@@ -455,4 +455,89 @@ describe('sync engine', () => {
     expect(delays[1]).toBeGreaterThanOrEqual(1000);
     expect(Math.max(...delays)).toBeLessThanOrEqual(4000);
   });
+
+  describe('syncNow', () => {
+    it('syncs immediately during a backoff wait and resets the backoff', async () => {
+      const timer = makeTimer();
+      const server = new FakeServer();
+      const a = makeDevice();
+      const engine = makeEngine(a, server.apiFor('u1'), { ...timer, baseRetryMs: 1000, maxRetryMs: 8000 });
+      await engine.start('u1');
+      await engine.idle();
+
+      await a.repo.saveDay(day('2026-12-04', ['unsent'], 1000));
+      server.failNext = new SyncHttpError(500);
+      engine.requestSync();
+      await engine.idle();
+      for (let i = 0; i < 2; i += 1) {
+        // Let the retry fire and fail again so the backoff grows.
+        server.failNext = new SyncHttpError(500);
+        timer.fire();
+        await engine.idle();
+      }
+      expect(engine.getStatus()).toBe('error');
+      expect(timer.live()).toHaveLength(1);
+      expect(timer.live()[0].ms).toBeGreaterThan(1000);
+
+      engine.syncNow();
+      await engine.idle();
+      expect(engine.getStatus()).toBe('up-to-date');
+      expect(server.snapshot('u1')['2026-12-04'].dueItems).toEqual(['unsent']);
+      expect(timer.live()).toHaveLength(0);
+
+      // The failure count was reset: the next failure starts again from the base delay.
+      await a.repo.saveDay(day('2026-12-05', ['again'], 2000));
+      server.failNext = new SyncHttpError(500);
+      engine.requestSync();
+      await engine.idle();
+      expect(timer.live()[0].ms).toBe(1000);
+    });
+
+    it('pulls changes made on another device when everything is synced', async () => {
+      const server = new FakeServer();
+      const a = makeDevice();
+      const b = makeDevice();
+      const ea = makeEngine(a, server.apiFor('u1'));
+      const eb = makeEngine(b, server.apiFor('u1'));
+      await ea.start('u1');
+      await eb.start('u1');
+      await ea.idle();
+      await eb.idle();
+
+      await b.repo.saveDay(day('2026-12-04', ['from b'], 5000));
+      eb.requestSync();
+      await eb.idle();
+      expect(await a.repo.loadRange(...RANGE)).toEqual({});
+
+      ea.syncNow();
+      await ea.idle();
+      expect((await a.repo.loadRange(...RANGE))['2026-12-04'].dueItems).toEqual(['from b']);
+    });
+
+    it('does not start a second concurrent run while one is in progress', async () => {
+      const server = new FakeServer();
+      const a = makeDevice();
+      const engine = makeEngine(a, server.apiFor('u1'));
+      await engine.start('u1');
+      await engine.idle();
+      const pulls = server.pullCalls;
+
+      engine.requestSync();
+      engine.syncNow();
+      engine.syncNow();
+      await engine.idle();
+      // One run plus at most one coalesced follow-up.
+      expect(server.pullCalls - pulls).toBeLessThanOrEqual(2);
+    });
+
+    it('is a no-op when stopped', async () => {
+      const server = new FakeServer();
+      const a = makeDevice();
+      const engine = makeEngine(a, server.apiFor('u1'));
+      engine.syncNow();
+      await engine.idle();
+      expect(server.pullCalls).toBe(0);
+      expect(engine.getStatus()).toBe('signed-out');
+    });
+  });
 });

@@ -173,7 +173,7 @@ export function App({
         <div className="app-topbar">
           <h1 className="app-title">Priority Calendar</h1>
           <div className="app-actions">
-            <SyncStatusBadge status={syncStatus} />
+            <SyncStatusBadge status={syncStatus} onSync={() => engineRef.current?.syncNow()} />
             <AccountMenu
               api={auth}
               user={user}

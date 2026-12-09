@@ -190,6 +190,37 @@ describe('App integration', () => {
       expect(stored['2026-12-05'].dueItems).toEqual(['Keep me']);
     });
 
+    it('clicking the status badge syncs again and shows changes from another device', async () => {
+      const user = userEvent.setup();
+      const remote: SyncRecord[] = [];
+      const api: SyncApi = {
+        push: vi.fn(async (records: SyncRecord[]) => ({ records })),
+        pull: vi.fn(async (since: number) => ({
+          records: remote.filter((_, i) => i >= since),
+          cursor: remote.length,
+          hasMore: false,
+        })),
+      };
+      const repo = new IndexedDbDayRepository(`app-sync-click-${Math.random().toString(36).slice(2)}`);
+      render(<App repository={repo} todayIso="2026-12-04" auth={signedInAuth()} syncApi={api} />);
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^synced$/i));
+      const pullsBefore = vi.mocked(api.pull).mock.calls.length;
+
+      remote.push({ date: '2026-12-05', dueItems: ['Added elsewhere'], priorities: [], updatedAt: 7000, deleted: false });
+      expect(screen.queryByText('Added elsewhere')).toBeNull();
+      await user.click(screen.getByRole('button', { name: /^synced$/i }));
+
+      expect(await screen.findByText('Added elsewhere')).toBeInTheDocument();
+      expect(vi.mocked(api.pull).mock.calls.length).toBeGreaterThan(pullsBefore);
+    });
+
+    it('the badge is not a button while signed out', async () => {
+      const repo = new IndexedDbDayRepository(`app-sync-outbtn-${Math.random().toString(36).slice(2)}`);
+      render(<App repository={repo} todayIso="2026-12-04" syncApi={makeSyncApi().api} />);
+      expect(screen.getByRole('status')).toHaveTextContent(/local only/i);
+      expect(screen.queryByRole('button', { name: /local only/i })).toBeNull();
+    });
+
     it('shows Offline · pending when the network is unreachable with unsent edits', async () => {
       const failing: SyncApi = {
         push: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),

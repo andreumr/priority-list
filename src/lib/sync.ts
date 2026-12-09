@@ -76,6 +76,8 @@ export interface SyncEngine {
   forgetAccount(): Promise<void>;
   /** Coalesced: calls during a running sync collapse into one follow-up run. */
   requestSync(): void;
+  /** On-demand sync: drops any waiting retry and its backoff, then syncs right away. No-op when stopped. */
+  syncNow(): void;
   getStatus(): SyncStatus;
   subscribe(listener: (status: SyncStatus) => void): () => void;
   /** Resolves when no sync run is in progress (mainly for tests). */
@@ -208,6 +210,12 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       await engine.idle();
       await store.setMeta(ACCOUNT_KEY, undefined);
       await store.setMeta(CURSOR_KEY, 0);
+    },
+    syncNow() {
+      if (!accountId) return;
+      clearRetry();
+      failures = 0;
+      engine.requestSync();
     },
     requestSync() {
       if (!accountId) return;
