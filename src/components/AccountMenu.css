@@ -283,3 +283,16 @@
 .account-signout {
   margin-top: var(--space-2);
 }
+
+.account-invite-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+}
+
+/* Links keep the neutral text colour (no blue accent), underlined so they read as links. */
+.account-inline-link {
+  color: var(--color-text);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}

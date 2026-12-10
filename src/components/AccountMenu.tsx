@@ -12,6 +12,9 @@ type View = 'closed' | 'choose' | 'code' | 'passkey' | 'menu' | 'delete';
 /** Where a message is shown: next to the control that caused it, not at the bottom of the sheet. */
 type Place = 'form' | 'passkeys' | 'devices' | 'account';
 
+/** Where visitors ask for an account while new accounts are invite-only. */
+const CONTACT_EMAIL = 'andreu@andreumoran.dev';
+
 const formatDate = (ms: number) =>
   new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -226,6 +229,14 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted, agentTo
                       Email me a code
                     </button>
                   </form>
+                  <p className="account-invite-note">
+                    New accounts are invite-only for now. You can use everything on this device without an account.
+                    Want one? Get in touch at{' '}
+                    <a className="account-inline-link" href={`mailto:${CONTACT_EMAIL}`}>
+                      {CONTACT_EMAIL}
+                    </a>
+                    .
+                  </p>
                 </>
               )}
 

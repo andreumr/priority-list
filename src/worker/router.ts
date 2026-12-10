@@ -2,6 +2,7 @@ import { deleteAccount } from './account';
 import { sendSecurityAlert } from './alerts';
 import type { SecurityAlert } from './alerts';
 import { deviceLabel } from './deviceLabel';
+import { canCreateAccount } from './signup';
 import {
   MAX_TOKENS_PER_ACCOUNT,
   TokenInputError,
@@ -9,7 +10,7 @@ import {
   listAgentTokens,
   revokeAgentToken,
 } from './agentTokens';
-import { issueCode, normalizeEmail, verifyCode } from './codes';
+import { countCodeRequest, issueCode, normalizeEmail, verifyCode } from './codes';
 import { randomToken, sha256Hex } from './crypto';
 import { resolveRp } from './origin';
 import type { RpContext } from './origin';
@@ -74,6 +75,10 @@ interface Ctx {
   session: ResolvedSession | null;
   /** Keeps background work (alert emails) alive after the response; absent in tests. */
   waitUntil?: (promise: Promise<unknown>) => void;
+}
+
+async function accountExists(db: D1Database, email: string): Promise<boolean> {
+  return !!(await db.prepare('SELECT 1 AS found FROM users WHERE email = ?').bind(email).first());
 }
 
 /** Sends a security alert without delaying or failing the request that triggered it. */
@@ -236,6 +241,12 @@ const routes: Record<string, { method: 'GET' | 'POST' | 'ANY'; auth?: boolean; h
       const email = normalizeEmail(body?.email);
       if (!email) return badRequest('invalid_email');
       try {
+        if (!canCreateAccount(ctx.env, email) && !(await accountExists(ctx.env.DB, email))) {
+          // Invite-only: no code for a new, unlisted address. The IP still counts and the answer is
+          // the same, so this cannot be used to email strangers or to learn who is on the list.
+          await countCodeRequest(ctx.env, clientIp(ctx.request), ctx.now);
+          return json({ ok: true });
+        }
         await issueCode(ctx.env, email, clientIp(ctx.request), ctx.now);
       } catch (error) {
         console.error('failed to send code', error);
@@ -274,6 +285,7 @@ const routes: Record<string, { method: 'GET' | 'POST' | 'ANY'; auth?: boolean; h
         .prepare('SELECT id FROM users WHERE email = ?')
         .bind(enroll.email)
         .first<{ id: string }>();
+      if (!existing && !canCreateAccount(ctx.env, enroll.email)) return badRequest('invalid_enrollment');
       const options = await beginRegistration(
         ctx.env.DB,
         ctx.rp,
@@ -301,6 +313,7 @@ const routes: Record<string, { method: 'GET' | 'POST' | 'ANY'; auth?: boolean; h
         .prepare('SELECT id FROM users WHERE email = ?')
         .bind(verified.email)
         .first<{ id: string }>();
+      if (!existed && !canCreateAccount(ctx.env, verified.email)) return badRequest('invalid_enrollment');
       await ctx.env.DB
         .prepare('INSERT OR IGNORE INTO users (id, email, created_at) VALUES (?, ?, ?)')
         .bind(verified.userId, verified.email, ctx.now)

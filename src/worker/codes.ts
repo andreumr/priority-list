@@ -7,7 +7,7 @@ export const CODE_TTL_MS = 10 * 60 * 1000;
 export const MAX_CODE_ATTEMPTS = 5;
 const EMAIL_LIMIT = 5; // codes per address per hour
 export const EMAIL_DAILY_LIMIT = 10; // codes per address per 24 hours
-const IP_LIMIT = 20; // codes per IP per hour
+const IP_LIMIT = 20; // code requests per IP per hour
 /** Wrong codes per address, across all its codes, before code entry is refused for the window. */
 export const FAILED_CODE_LIMIT = 10;
 const HOUR_MS = 60 * 60 * 1000;
@@ -23,6 +23,11 @@ export function normalizeEmail(raw: unknown): string | null {
 
 function hashCode(email: string, code: string): Promise<string> {
   return sha256Hex(`${email}:${code}`);
+}
+
+/** Counts a code request against the per-IP hourly limit without sending anything. */
+export async function countCodeRequest(env: Env, ip: string, now: number): Promise<void> {
+  await allowHit(env.DB, `code-ip:${ip}`, IP_LIMIT, HOUR_MS, now);
 }
 
 /**

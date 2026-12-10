@@ -7,6 +7,8 @@ export interface Env {
   EMAIL_FROM: string;
   /** SMTP2GO API key. When unset (local dev) codes are logged instead of emailed. */
   SMTP2GO_API_KEY?: string;
+  /** Secret: comma- or newline-separated emails allowed to create accounts. Unset means anyone. */
+  SIGNUP_ALLOWLIST?: string;
 }
 
 export interface SessionUser {

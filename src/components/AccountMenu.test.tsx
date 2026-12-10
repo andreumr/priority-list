@@ -398,4 +398,16 @@ describe('AccountMenu', () => {
       expect(alert.compareDocumentPosition(devices) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
   });
+
+  it('tells visitors that new accounts are invite-only, with a contact mail link', async () => {
+    const user = userEvent.setup();
+    render(<Harness api={makeApi()} />);
+    await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+    expect(screen.getByText(/new accounts are invite-only/i)).toBeInTheDocument();
+    expect(screen.getByText(/use everything on this device without an account/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'andreu@andreumoran.dev' })).toHaveAttribute(
+      'href',
+      'mailto:andreu@andreumoran.dev',
+    );
+  });
 });
