@@ -1,4 +1,7 @@
 import { deleteAccount } from './account';
+import { sendSecurityAlert } from './alerts';
+import type { SecurityAlert } from './alerts';
+import { deviceLabel } from './deviceLabel';
 import {
   MAX_TOKENS_PER_ACCOUNT,
   TokenInputError,
@@ -7,7 +10,7 @@ import {
   revokeAgentToken,
 } from './agentTokens';
 import { issueCode, normalizeEmail, verifyCode } from './codes';
-import { randomToken } from './crypto';
+import { randomToken, sha256Hex } from './crypto';
 import { resolveRp } from './origin';
 import type { RpContext } from './origin';
 import { allowHit } from './rateLimit';
@@ -69,7 +72,21 @@ interface Ctx {
   secure: boolean;
   rp: RpContext | null;
   session: ResolvedSession | null;
+  /** Keeps background work (alert emails) alive after the response; absent in tests. */
+  waitUntil?: (promise: Promise<unknown>) => void;
 }
+
+/** Sends a security alert without delaying or failing the request that triggered it. */
+async function alertOwner(ctx: Ctx, email: string, alert: SecurityAlert): Promise<void> {
+  const sending = sendSecurityAlert(ctx.env, email, alert, ctx.now).catch((error) => {
+    console.error('failed to send security alert', error);
+  });
+  if (ctx.waitUntil) ctx.waitUntil(sending);
+  else await sending;
+}
+
+const INSERT_CREDENTIAL =
+  'INSERT INTO credentials (id, user_id, public_key, counter, transports, created_at, label) VALUES (?, ?, ?, ?, ?, ?, ?)';
 
 async function startSession(ctx: Ctx, userId: string, body: unknown): Promise<Response> {
   const token = await createSession(ctx.env.DB, userId, ctx.now);
@@ -108,6 +125,69 @@ const routes: Record<string, { method: 'GET' | 'POST' | 'ANY'; auth?: boolean; h
     },
   },
 
+  // Passkeys and other signed-in devices, for the Account section of Settings.
+  '/api/account/security': {
+    method: 'GET',
+    auth: true,
+    handler: async (ctx) => {
+      const userId = ctx.session!.user.id;
+      const passkeys = await ctx.env.DB
+        .prepare(
+          'SELECT id, label, created_at, last_used_at FROM credentials WHERE user_id = ? ORDER BY created_at ASC',
+        )
+        .bind(userId)
+        .all<{ id: string; label: string | null; created_at: number; last_used_at: number | null }>();
+      const others = await ctx.env.DB
+        .prepare('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND token_hash != ? AND expires_at > ?')
+        .bind(userId, await sha256Hex(ctx.session!.token), ctx.now)
+        .first<{ n: number }>();
+      return json({
+        passkeys: passkeys.results.map((p) => ({
+          id: p.id,
+          label: p.label,
+          createdAt: p.created_at,
+          lastUsedAt: p.last_used_at,
+        })),
+        otherSessions: others?.n ?? 0,
+      });
+    },
+  },
+
+  // Removes one of the account's passkeys. The last one stays, so the account can still sign in.
+  '/api/account/passkeys/remove': {
+    method: 'POST',
+    auth: true,
+    handler: async (ctx) => {
+      const body = await readJson(ctx.request);
+      const id = typeof body?.id === 'string' ? body.id : '';
+      const userId = ctx.session!.user.id;
+      const owned = id
+        ? await ctx.env.DB.prepare('SELECT id FROM credentials WHERE id = ? AND user_id = ?').bind(id, userId).first()
+        : null;
+      if (!owned) return json({ error: 'not_found' }, { status: 404 });
+      const count = await ctx.env.DB
+        .prepare('SELECT COUNT(*) AS n FROM credentials WHERE user_id = ?')
+        .bind(userId)
+        .first<{ n: number }>();
+      if ((count?.n ?? 0) <= 1) return json({ error: 'last_passkey' }, { status: 409 });
+      await ctx.env.DB.prepare('DELETE FROM credentials WHERE id = ? AND user_id = ?').bind(id, userId).run();
+      return json({ ok: true });
+    },
+  },
+
+  // Ends every session of the account except the one making this request.
+  '/api/account/sessions/end-others': {
+    method: 'POST',
+    auth: true,
+    handler: async (ctx) => {
+      const result = await ctx.env.DB
+        .prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?')
+        .bind(ctx.session!.user.id, await sha256Hex(ctx.session!.token))
+        .run();
+      return json({ ended: result.meta?.changes ?? 0 });
+    },
+  },
+
   // Personal access tokens for MCP clients. Managed only with a sign-in session (cookie), never with
   // an access token, so a leaked token cannot mint or list tokens.
   '/api/agent-tokens': {
@@ -123,6 +203,11 @@ const routes: Record<string, { method: 'GET' | 'POST' | 'ANY'; auth?: boolean; h
       try {
         const created = await createAgentToken(ctx.env.DB, userId, body?.name, body?.scope, ctx.now);
         if (created === 'limit') return json({ error: 'token_limit' }, { status: 409 });
+        await alertOwner(ctx, ctx.session!.user.email, {
+          kind: 'token_created',
+          name: created.info.name,
+          scope: created.info.scope,
+        });
         return json(created, { status: 201 });
       } catch (error) {
         if (error instanceof TokenInputError) return badRequest(error.message);
@@ -212,6 +297,10 @@ const routes: Record<string, { method: 'GET' | 'POST' | 'ANY'; auth?: boolean; h
         return badRequest('verification_failed');
       }
       // Create the account if this email is new; otherwise this is recovery for the existing one.
+      const existed = await ctx.env.DB
+        .prepare('SELECT id FROM users WHERE email = ?')
+        .bind(verified.email)
+        .first<{ id: string }>();
       await ctx.env.DB
         .prepare('INSERT OR IGNORE INTO users (id, email, created_at) VALUES (?, ?, ?)')
         .bind(verified.userId, verified.email, ctx.now)
@@ -221,16 +310,20 @@ const routes: Record<string, { method: 'GET' | 'POST' | 'ANY'; auth?: boolean; h
         .bind(verified.email)
         .first<{ id: string; email: string }>();
       if (!user) return badRequest('verification_failed');
+      const label = deviceLabel(ctx.request.headers.get('user-agent'));
       try {
         await ctx.env.DB.batch([
           ctx.env.DB
-            .prepare('INSERT INTO credentials (id, user_id, public_key, counter, transports, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-            .bind(verified.credentialId, user.id, verified.publicKey, verified.counter, verified.transports, ctx.now),
+            .prepare(INSERT_CREDENTIAL)
+            .bind(verified.credentialId, user.id, verified.publicKey, verified.counter, verified.transports, ctx.now, label),
           ctx.env.DB.prepare('DELETE FROM challenges WHERE key = ?').bind(enroll.key),
+          // Recovery locks out whoever was signed in before.
+          ...(existed ? [ctx.env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id)] : []),
         ]);
       } catch {
         return badRequest('verification_failed');
       }
+      if (existed) await alertOwner(ctx, user.email, { kind: 'account_recovered', device: label });
       return startSession(ctx, user.id, { user });
     },
   },
@@ -305,24 +398,31 @@ const routes: Record<string, { method: 'GET' | 'POST' | 'ANY'; auth?: boolean; h
       const body = await readJson(ctx.request);
       if (!body?.response) return badRequest();
       const verified = await finishRegistration(ctx.env.DB, ctx.rp, body.response as never, ctx.now);
-      const { id } = ctx.session!.user;
+      const { id, email } = ctx.session!.user;
       if (!verified || verified.userId !== id || verified.enrollKey !== null) {
         return badRequest('verification_failed');
       }
+      const label = deviceLabel(ctx.request.headers.get('user-agent'));
       try {
         await ctx.env.DB
-          .prepare('INSERT INTO credentials (id, user_id, public_key, counter, transports, created_at) VALUES (?, ?, ?, ?, ?, ?)')
-          .bind(verified.credentialId, id, verified.publicKey, verified.counter, verified.transports, ctx.now)
+          .prepare(INSERT_CREDENTIAL)
+          .bind(verified.credentialId, id, verified.publicKey, verified.counter, verified.transports, ctx.now, label)
           .run();
       } catch {
         return badRequest('verification_failed');
       }
+      await alertOwner(ctx, email, { kind: 'passkey_added', device: label });
       return json({ ok: true });
     },
   },
 };
 
-export async function handleApi(request: Request, env: Env, now: number = Date.now()): Promise<Response> {
+export async function handleApi(
+  request: Request,
+  env: Env,
+  now: number = Date.now(),
+  waitUntil?: (promise: Promise<unknown>) => void,
+): Promise<Response> {
   const url = new URL(request.url);
   const route = routes[url.pathname];
   if (!route) return json({ error: 'not_found' }, { status: 404 });
@@ -339,7 +439,7 @@ export async function handleApi(request: Request, env: Env, now: number = Date.n
   const session = await resolveSession(env.DB, request, now);
   if (route.auth && !session) return unauthorized();
 
-  const ctx: Ctx = { request, env, now, secure: url.protocol === 'https:', rp, session };
+  const ctx: Ctx = { request, env, now, secure: url.protocol === 'https:', rp, session, waitUntil };
   const response = await route.handler(ctx);
   // A response that already sets cookies (logout, account deletion) must not get the session back.
   if (session?.renewed && !response.headers.has('set-cookie')) {

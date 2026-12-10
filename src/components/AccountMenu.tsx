@@ -1,14 +1,19 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { AuthError } from '../lib/auth';
 import { Dialog } from './Dialog';
 import { AgentAccessSection } from './AgentAccessSection';
 import type { AgentTokensApi } from '../lib/agentTokens';
-import type { AuthApi, AuthUser } from '../lib/auth';
+import type { AccountSecurity, AuthApi, AuthUser } from '../lib/auth';
 import type { ThemePreference } from '../lib/theme';
 import './AccountMenu.css';
 
 type View = 'closed' | 'choose' | 'code' | 'passkey' | 'menu' | 'delete';
+/** Where a message is shown: next to the control that caused it, not at the bottom of the sheet. */
+type Place = 'form' | 'passkeys' | 'devices' | 'account';
+
+const formatDate = (ms: number) =>
+  new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
 export interface AccountMenuProps {
   api: AuthApi;
@@ -35,6 +40,10 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted, agentTo
   const [enrollToken, setEnrollToken] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [place, setPlace] = useState<Place>('form');
+  const [security, setSecurity] = useState<AccountSecurity | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<string | null>(null);
+  const [confirmEndOthers, setConfirmEndOthers] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmEmail, setConfirmEmail] = useState('');
 
@@ -42,14 +51,19 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted, agentTo
     setView('closed');
     setError(null);
     setNotice(null);
+    setPlace('form');
+    setConfirmRemove(null);
+    setConfirmEndOthers(false);
     setCode('');
     setEnrollToken('');
     setConfirmEmail('');
   };
 
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<void>, at: Place = 'form') => {
     setBusy(true);
     setError(null);
+    setNotice(null);
+    setPlace(at);
     try {
       await action();
     } catch (e) {
@@ -87,18 +101,48 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted, agentTo
       close();
     });
 
+  const loadSecurity = useCallback(async () => {
+    try {
+      setSecurity(await api.security());
+    } catch {
+      setSecurity(null);
+    }
+  }, [api]);
+
+  const showSettings = view === 'menu' && !!user;
+  useEffect(() => {
+    if (showSettings) void loadSecurity();
+  }, [showSettings, loadSecurity]);
+
   const handleAddPasskey = () =>
     run(async () => {
       await api.addPasskey();
+      await loadSecurity();
       setNotice('Passkey added to your account.');
-    });
+    }, 'passkeys');
+
+  const handleRemovePasskey = (id: string) =>
+    run(async () => {
+      await api.removePasskey(id);
+      setConfirmRemove(null);
+      await loadSecurity();
+      setNotice('Passkey removed.');
+    }, 'passkeys');
+
+  const handleEndOthers = () =>
+    run(async () => {
+      await api.endOtherSessions();
+      setConfirmEndOthers(false);
+      await loadSecurity();
+      setNotice('Other devices are signed out.');
+    }, 'devices');
 
   const handleSignOut = () =>
     run(async () => {
       await api.signOut();
       onUserChange(null);
       close();
-    });
+    }, 'account');
 
   const handleDeleteAccount = (e: FormEvent) => {
     e.preventDefault();
@@ -111,6 +155,18 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted, agentTo
   };
 
   const isSettings = view === 'menu' || view === 'delete';
+  const feedback = (at: Place) =>
+    place === at && (
+      <>
+        {notice && <p role="status" className="account-notice">{notice}</p>}
+        {error && (
+          <p role="alert" className="account-error">
+            {error}
+          </p>
+        )}
+      </>
+    );
+  const otherSessions = security?.otherSessions ?? 0;
   const emailMatches = !!user && confirmEmail.trim().toLowerCase() === user.email.toLowerCase();
 
   return (
@@ -220,12 +276,94 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted, agentTo
                   <p className="settings-email">
                     Signed in as <strong>{user.email}</strong>
                   </p>
+
+                  <h4 className="settings-subtitle">Passkeys</h4>
+                  {security && (
+                    <ul className="passkey-list">
+                      {security.passkeys.map((passkey) => (
+                        <li key={passkey.id} className="passkey-item">
+                          <div className="passkey-text">
+                            <span className="passkey-label">{passkey.label ?? 'Passkey'}</span>
+                            <span className="passkey-meta">
+                              Added {formatDate(passkey.createdAt)} ·{' '}
+                              {passkey.lastUsedAt ? `last used ${formatDate(passkey.lastUsedAt)}` : 'not used to sign in yet'}
+                            </span>
+                          </div>
+                          {security.passkeys.length > 1 &&
+                            (confirmRemove === passkey.id ? (
+                              <span className="inline-confirm">
+                                <button
+                                  type="button"
+                                  className="account-danger-small"
+                                  disabled={busy}
+                                  onClick={() => handleRemovePasskey(passkey.id)}
+                                >
+                                  Confirm remove
+                                </button>
+                                <button type="button" className="account-link" onClick={() => setConfirmRemove(null)}>
+                                  Cancel
+                                </button>
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                className="account-link"
+                                aria-label={`Remove passkey ${passkey.label ?? 'Passkey'}, added ${formatDate(passkey.createdAt)}`}
+                                disabled={busy}
+                                onClick={() => setConfirmRemove(passkey.id)}
+                              >
+                                Remove
+                              </button>
+                            ))}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                   <button type="button" className="account-secondary" disabled={busy} onClick={handleAddPasskey}>
                     Add a passkey
                   </button>
-                  <button type="button" className="account-secondary" disabled={busy} onClick={handleSignOut}>
+                  {feedback('passkeys')}
+
+                  <h4 className="settings-subtitle">Devices</h4>
+                  {security && (
+                    <p className="settings-devices">
+                      {otherSessions === 0
+                        ? 'No other devices are signed in.'
+                        : `Signed in on ${otherSessions} other ${otherSessions === 1 ? 'device' : 'devices'}.`}
+                    </p>
+                  )}
+                  {otherSessions > 0 &&
+                    (confirmEndOthers ? (
+                      <div className="inline-confirm-block">
+                        <p className="account-warning">
+                          This device stays signed in. Agent access tokens keep working; revoke any you do not
+                          recognise in Agent access.
+                        </p>
+                        <span className="inline-confirm">
+                          <button type="button" className="account-danger-small" disabled={busy} onClick={handleEndOthers}>
+                            Confirm sign out
+                          </button>
+                          <button type="button" className="account-link" onClick={() => setConfirmEndOthers(false)}>
+                            Cancel
+                          </button>
+                        </span>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="account-secondary"
+                        disabled={busy}
+                        onClick={() => setConfirmEndOthers(true)}
+                      >
+                        Sign out other devices
+                      </button>
+                    ))}
+                  {feedback('devices')}
+
+                  <button type="button" className="account-secondary account-signout" disabled={busy} onClick={handleSignOut}>
                     Sign out
                   </button>
+                  {feedback('account')}
                   <button
                     type="button"
                     className="account-danger-link"
@@ -295,12 +433,7 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted, agentTo
                 </form>
               )}
 
-              {notice && <p role="status">{notice}</p>}
-              {error && (
-                <p role="alert" className="account-error">
-                  {error}
-                </p>
-              )}
+              {feedback('form')}
             </div>
           </div>
         </Dialog>

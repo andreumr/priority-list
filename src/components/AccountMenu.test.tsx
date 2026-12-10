@@ -17,6 +17,9 @@ function makeApi(overrides: Partial<AuthApi> = {}): AuthApi {
     addPasskey: vi.fn().mockResolvedValue(undefined),
     signOut: vi.fn().mockResolvedValue(undefined),
     deleteAccount: vi.fn().mockResolvedValue(undefined),
+    security: vi.fn().mockResolvedValue({ passkeys: [], otherSessions: 0 }),
+    removePasskey: vi.fn().mockResolvedValue(undefined),
+    endOtherSessions: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
 }
@@ -161,6 +164,9 @@ describe('AccountMenu', () => {
       const user = userEvent.setup();
       const api = makeApi({
         deleteAccount: vi.fn().mockRejectedValue(new AuthError('confirmation_mismatch', 'That email does not match your account.')),
+        security: vi.fn().mockResolvedValue({ passkeys: [], otherSessions: 0 }),
+        removePasskey: vi.fn().mockResolvedValue(undefined),
+        endOtherSessions: vi.fn().mockResolvedValue(undefined),
       });
       const onAccountDeleted = vi.fn();
       render(<Harness api={api} initial={signedIn} onAccountDeleted={onAccountDeleted} />);
@@ -321,6 +327,75 @@ describe('AccountMenu', () => {
       await user.click(screen.getByRole('button', { name: /^sign in$/i }));
       expect(screen.queryByRole('heading', { name: 'Agent access' })).toBeNull();
       expect(tokens.list).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('passkeys and devices', () => {
+    const signedIn = { id: 'u1', email: 'anna@example.com' };
+    const twoPasskeys = {
+      passkeys: [
+        { id: 'p1', label: 'Chrome on Android', createdAt: Date.UTC(2026, 11, 1), lastUsedAt: Date.UTC(2026, 11, 9) },
+        { id: 'p2', label: null, createdAt: Date.UTC(2026, 11, 3), lastUsedAt: null },
+      ],
+      otherSessions: 2,
+    };
+
+    it('lists passkeys and removes one after confirmation, then refreshes', async () => {
+      const user = userEvent.setup();
+      const security = vi
+        .fn()
+        .mockResolvedValueOnce(twoPasskeys)
+        .mockResolvedValue({ passkeys: [twoPasskeys.passkeys[0]], otherSessions: 2 });
+      const api = makeApi({ security });
+      render(<Harness api={api} initial={signedIn} />);
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
+
+      expect(await screen.findByText('Chrome on Android')).toBeInTheDocument();
+      expect(screen.getByText('Passkey')).toBeInTheDocument();
+      expect(screen.getByText(/not used to sign in yet/i)).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: /remove passkey passkey, added/i }));
+      expect(api.removePasskey).not.toHaveBeenCalled();
+      await user.click(screen.getByRole('button', { name: /confirm remove/i }));
+      expect(api.removePasskey).toHaveBeenCalledWith('p2');
+      expect(await screen.findByText('Passkey removed.')).toBeInTheDocument();
+      // Only one passkey left: it cannot be removed.
+      await waitFor(() => expect(screen.queryByRole('button', { name: /remove passkey/i })).toBeNull());
+    });
+
+    it('signs out other devices after confirmation', async () => {
+      const user = userEvent.setup();
+      const security = vi.fn().mockResolvedValueOnce(twoPasskeys).mockResolvedValue({ ...twoPasskeys, otherSessions: 0 });
+      const api = makeApi({ security });
+      render(<Harness api={api} initial={signedIn} />);
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
+
+      expect(await screen.findByText('Signed in on 2 other devices.')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /sign out other devices/i }));
+      expect(screen.getByText(/agent access tokens keep working/i)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /confirm sign out/i }));
+      expect(api.endOtherSessions).toHaveBeenCalled();
+      expect(await screen.findByText('No other devices are signed in.')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /sign out other devices/i })).toBeNull();
+    });
+
+    it('shows a passkey error right under Add a passkey, not at the bottom of the sheet', async () => {
+      const user = userEvent.setup();
+      const api = makeApi({
+        security: vi.fn().mockResolvedValue(twoPasskeys),
+        addPasskey: vi.fn().mockRejectedValue(new AuthError('passkey_cancelled', 'The passkey prompt was cancelled or is not available.')),
+      });
+      render(<Harness api={api} initial={signedIn} />);
+      await user.click(screen.getByRole('button', { name: 'Settings' }));
+      await screen.findByText('Chrome on Android');
+      await user.click(screen.getByRole('button', { name: /add a passkey/i }));
+
+      const alert = await screen.findByRole('alert');
+      const add = screen.getByRole('button', { name: /add a passkey/i });
+      const devices = screen.getByRole('heading', { name: 'Devices' });
+      // Document order: Add a passkey, then the error, then the Devices heading.
+      expect(add.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(alert.compareDocumentPosition(devices) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
   });
 });

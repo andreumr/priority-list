@@ -16,3 +16,10 @@ The Account section of the settings sheet SHALL list the account's passkeys (dev
 #### Scenario: No other devices
 - **WHEN** no other device is signed in
 - **THEN** the section says so and "Sign out other devices" is not offered
+
+### Requirement: Messages next to the action
+Errors and confirmations in the settings sheet SHALL appear directly below the control that caused them (for example under "Add a passkey"), not at the bottom of the sheet.
+
+#### Scenario: Passkey creation fails
+- **WHEN** adding a passkey fails or is cancelled
+- **THEN** the error appears right under the "Add a passkey" button

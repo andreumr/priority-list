@@ -17,6 +17,20 @@ export class AuthError extends Error {
   }
 }
 
+export interface PasskeyInfo {
+  id: string;
+  /** Browser and OS it was created on, such as "Chrome on Android"; null when unknown. */
+  label: string | null;
+  createdAt: number;
+  lastUsedAt: number | null;
+}
+
+export interface AccountSecurity {
+  passkeys: PasskeyInfo[];
+  /** Other devices with an active session for this account. */
+  otherSessions: number;
+}
+
 export interface AuthApi {
   /** Resolves the current session. Makes no network request when no session indicator exists. */
   restore(): Promise<AuthUser | null>;
@@ -30,6 +44,11 @@ export interface AuthApi {
   signOut(): Promise<void>;
   /** Permanently deletes the signed-in account and its server-side data. */
   deleteAccount(confirmEmail: string): Promise<void>;
+  /** The account's passkeys and how many other devices are signed in. */
+  security(): Promise<AccountSecurity>;
+  removePasskey(id: string): Promise<void>;
+  /** Signs out every other device; this one stays signed in. */
+  endOtherSessions(): Promise<void>;
 }
 
 const INDICATOR = 'pc_signed_in=1';
@@ -74,6 +93,10 @@ function describe(code: string): string {
       return 'That email does not match your account.';
     case 'invalid_enrollment':
       return 'Your email verification expired. Start again.';
+    case 'last_passkey':
+      return 'You cannot remove your only passkey.';
+    case 'not_found':
+      return 'That passkey no longer exists.';
     default:
       return 'Something went wrong. Try again.';
   }
@@ -168,6 +191,15 @@ export function createAuthApi(fetchImpl: typeof fetch = (...args) => fetch(...ar
     async deleteAccount(confirmEmail) {
       await request('/api/account/delete', 'POST', { confirmEmail });
       storeUser(null);
+    },
+    async security() {
+      return request<AccountSecurity>('/api/account/security', 'GET');
+    },
+    async removePasskey(id) {
+      await request('/api/account/passkeys/remove', 'POST', { id });
+    },
+    async endOtherSessions() {
+      await request('/api/account/sessions/end-others', 'POST', {});
     },
   };
 }

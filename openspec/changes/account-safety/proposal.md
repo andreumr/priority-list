@@ -9,6 +9,7 @@ Your email inbox is the master key to the account: whoever can read it can reque
 - Settings > Account lists the account's passkeys (a device label such as "Chrome on Android", when it was added and last used) with a Remove action; the last remaining passkey cannot be removed.
 - Settings > Account shows how many other devices are signed in and offers "Sign out other devices", which ends every session except the current one.
 - New migration: passkeys gain a device label and a last-used time.
+- Settings errors and confirmations appear directly under the control that caused them (for example a failed "Add a passkey"), instead of at the bottom of the sheet.
 
 Out of scope: agent change history or undo, token expiry, Turnstile, renaming passkeys, and a per-device session list.
 

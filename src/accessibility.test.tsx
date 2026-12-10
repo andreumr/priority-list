@@ -27,6 +27,15 @@ function makeAuth(email: string | null): AuthApi {
     addPasskey: vi.fn(),
     signOut: vi.fn(),
     deleteAccount: vi.fn(),
+    security: vi.fn().mockResolvedValue({
+      passkeys: [
+        { id: 'p1', label: 'Chrome on Android', createdAt: 0, lastUsedAt: 0 },
+        { id: 'p2', label: null, createdAt: 0, lastUsedAt: null },
+      ],
+      otherSessions: 1,
+    }),
+    removePasskey: vi.fn().mockResolvedValue(undefined),
+    endOtherSessions: vi.fn().mockResolvedValue(undefined),
   } as unknown as AuthApi;
 }
 
@@ -57,6 +66,15 @@ describe('accessibility', () => {
     expect(await violations()).toEqual([]);
     fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
     await user.click(await screen.findByRole('button', { name: /^sign in$/i }));
+    expect(await violations()).toEqual([]);
+  });
+
+  it('signed-in settings with passkeys and devices has no violations', async () => {
+    const user = userEvent.setup();
+    render(<App repository={newRepo()} todayIso="2026-12-04" auth={makeAuth('anna@example.com')} />);
+    await user.click(await screen.findByRole('button', { name: 'Settings' }));
+    expect(await screen.findByText('Chrome on Android')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /sign out other devices/i }));
     expect(await violations()).toEqual([]);
   });
 
