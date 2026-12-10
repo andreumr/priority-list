@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { CODE_TTL_MS, MAX_CODE_ATTEMPTS, issueCode, normalizeEmail, verifyCode } from './codes';
+import { CODE_TTL_MS, EMAIL_DAILY_LIMIT, FAILED_CODE_LIMIT, MAX_CODE_ATTEMPTS, issueCode, normalizeEmail, verifyCode } from './codes';
 import { sendEmail } from './email';
 import { createTestDb } from './testing';
 import type { Env } from './types';
@@ -104,6 +104,41 @@ describe('email codes', () => {
     for (let i = 0; i < 5; i += 1) await issueCode(env, 'a@b.co', '3.3.3.3', now);
     expect(await issueCode(env, 'a@b.co', '3.3.3.3', now)).toBe(false);
     expect(await issueCode(env, 'a@b.co', '3.3.3.3', now + 60 * 60 * 1000 + 1)).toBe(true);
+  });
+
+  it('refuses every code for an address after too many wrong codes across codes, for 24 hours', async () => {
+    const env = makeEnv();
+    const cap = captureCode();
+    const hour = 60 * 60 * 1000;
+    let t = now;
+    for (let failed = 0; failed < FAILED_CODE_LIMIT; ) {
+      await issueCode(env, 'a@b.co', '4.4.4.4', t);
+      const wrong = cap.read() === '000000' ? '000001' : '000000';
+      for (let i = 0; i < MAX_CODE_ATTEMPTS && failed < FAILED_CODE_LIMIT; i += 1, failed += 1) {
+        expect(await verifyCode(env.DB, 'a@b.co', wrong, (t += 1))).toBe(false);
+      }
+    }
+    // A fresh, correct code is refused the same way as a wrong one.
+    await issueCode(env, 'a@b.co', '4.4.4.4', (t += hour));
+    expect(await verifyCode(env.DB, 'a@b.co', cap.read(), (t += 1))).toBe(false);
+
+    // Once the 24-hour window has passed, a new code works again.
+    await issueCode(env, 'a@b.co', '4.4.4.4', now + 24 * hour + 1);
+    expect(await verifyCode(env.DB, 'a@b.co', cap.read(), now + 24 * hour + 2)).toBe(true);
+  });
+
+  it('sends at most the daily number of codes per address, silently', async () => {
+    const env = makeEnv();
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const hour = 60 * 60 * 1000;
+    for (let i = 0; i < EMAIL_DAILY_LIMIT; i += 1) {
+      const at = now + Math.floor(i / 5) * (hour + 1);
+      expect(await issueCode(env, 'a@b.co', `5.5.5.${i}`, at)).toBe(true);
+    }
+    const sent = spy.mock.calls.length;
+    expect(await issueCode(env, 'a@b.co', '5.5.5.99', now + 2 * (hour + 1))).toBe(false);
+    expect(spy.mock.calls.length).toBe(sent);
+    expect(await issueCode(env, 'a@b.co', '5.5.5.98', now + 24 * hour + 1)).toBe(true);
   });
 });
 

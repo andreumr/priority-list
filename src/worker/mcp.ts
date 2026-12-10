@@ -162,13 +162,18 @@ function buildServer(env: Env, token: VerifiedToken, now: number): McpServer {
 const unauthorized = () =>
   new Response(JSON.stringify({ error: 'unauthorized' }), {
     status: 401,
-    headers: { 'content-type': 'application/json', 'www-authenticate': 'Bearer', 'cache-control': 'no-store' },
+    headers: {
+      'content-type': 'application/json',
+      'www-authenticate': 'Bearer',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+    },
   });
 
 const jsonError = (status: number, error: string, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify({ error }), {
     status,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers },
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', ...headers },
   });
 
 /**

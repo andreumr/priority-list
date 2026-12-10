@@ -1,0 +1,7 @@
+version: 2
+updates:
+  # Actions are pinned to commit hashes; this proposes a PR when a new release comes out.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

@@ -1,0 +1,8 @@
+# Security headers for every page and static file (applied by Cloudflare Workers Static Assets).
+# The script hash allows only the inline theme script in index.html; a test keeps it in step.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-LAH951krPDb8MuJSoaDlt4ZgkH92eeyhWg2UeHvNgh0='; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()

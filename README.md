@@ -77,6 +77,7 @@ Any client that can send an `Authorization: Bearer` header works. Tools: `get_da
 ### Local development
 
 ```bash
+cp .dev.vars.example .dev.vars   # once: trusts the localhost origins on your machine only
 npm run build
 npx wrangler d1 migrations apply DB --local
 npm run dev:worker           # app + API on http://localhost:8787
