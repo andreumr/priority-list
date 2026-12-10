@@ -28,4 +28,4 @@
 ## 5. Verify
 
 - [x] 5.1 Run `npm test`, build and `openspec validate harden-security`
-- [ ] 5.2 After deploy: `curl -I` shows the headers, the app works signed in, and a localhost Origin gets 403
+- [x] 5.2 After deploy: `curl -I` shows the headers, the app works signed in, and a localhost Origin gets 403

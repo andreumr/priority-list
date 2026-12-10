@@ -18,4 +18,4 @@
 - [x] 4.1 README note on installing and offline use
 - [x] 4.2 Run `npm test`, `npm run build` and `npx wrangler deploy --dry-run`
 - [x] 4.3 In real Chromium against `wrangler dev`: manifest is valid and installable, second load works offline, `/api` is never served from cache, a new build applies only on the next full open
-- [ ] 4.4 After deploy, check the manifest content type and icons on the live site
+- [x] 4.4 After deploy, check the manifest content type and icons on the live site

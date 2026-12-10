@@ -22,4 +22,4 @@
 
 - [x] 4.1 Run `npm test`, `npm run build` and `npx wrangler deploy --dry-run`
 - [x] 4.2 Against `wrangler dev`: create a token in Settings, connect with the MCP SDK client, list and add an entry, see it appear on a second browser profile after sync, confirm a read-only token cannot write and a revoked token is rejected
-- [ ] 4.3 After deploy, confirm `/mcp` returns 401 without a token (not the app shell) and connect Claude Code with a real token
+- [x] 4.3 After deploy, confirm `/mcp` returns 401 without a token (not the app shell) and connect Claude Code with a real token
