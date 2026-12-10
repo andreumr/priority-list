@@ -16,5 +16,5 @@
 
 - [x] 3.1 Document `SIGNUP_ALLOWLIST` in `.dev.vars.example`
 - [x] 3.2 Run `npm test`, build and `openspec validate invite-only-signups`
-- [ ] 3.3 Before merging: set the production secret with `npx wrangler secret put SIGNUP_ALLOWLIST` (owner's address)
+- [x] 3.3 Before merging: set the production secret with `npx wrangler secret put SIGNUP_ALLOWLIST` (owner's address)
 - [ ] 3.4 After deploy: an unlisted address receives no code; the owner can still sign in and recover
