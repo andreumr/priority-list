@@ -10,6 +10,7 @@ import {
   getTouchMidpointY,
   getZoomMode,
 } from '../lib/zoom';
+import { describeDay } from '../lib/describeDay';
 import { OVERSCAN_VIEWPORTS, computeLoadRange, computeVisibleWindow } from '../lib/window';
 import './Timeline.css';
 
@@ -285,10 +286,12 @@ export function Timeline({
               data-date={iso}
               data-today={isToday ? 'true' : undefined}
               style={{ height: `${dayHeight}px` }}
+              aria-label={describeDay(iso, dueItems, priorities, isToday)}
+              aria-current={isToday ? 'date' : undefined}
               onClick={() => onSelectDay(iso)}
             >
               <span className="day-date-col">
-                <span className="day-weekday">{label.weekday}</span>
+                <span className="day-weekday">{label.weekday}</span>{' '}
                 <span className="day-dm">{label.dayMonth}</span>
               </span>
 

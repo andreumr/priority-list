@@ -204,3 +204,25 @@ button,
     border-color: var(--color-danger);
   }
 }
+
+/*
+ * Small controls keep their look but get a larger hit area (at least 24px, aiming for 32px):
+ * an invisible extension around the button.
+ */
+.today-button,
+.account-button,
+.sync-status-button {
+  position: relative;
+}
+
+.today-button::before,
+.account-button::before,
+.sync-status-button::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+}
+
+.sync-status-button::before {
+  inset: -9px -6px;
+}

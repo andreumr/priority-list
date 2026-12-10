@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { AuthError } from '../lib/auth';
+import { Dialog } from './Dialog';
 import { AgentAccessSection } from './AgentAccessSection';
 import type { AgentTokensApi } from '../lib/agentTokens';
 import type { AuthApi, AuthUser } from '../lib/auth';
@@ -136,25 +137,16 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted, agentTo
       </button>
 
       {view !== 'closed' && (
-        <div
-          className="sheet-backdrop"
-          role="presentation"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) close();
-          }}
-        >
-          <section
-            className="sheet-panel account-panel"
-            role="dialog"
-            aria-modal="true"
-            aria-label={isSettings ? 'Settings' : 'Account'}
-          >
-            <header className="sheet-header">
-              <h2 className="sheet-title">{isSettings ? 'Settings' : 'Account'}</h2>
+        <Dialog labelledBy="account-dialog-title" onClose={close} focusKey={view}>
+          <div className="sheet-panel account-panel">
+            <div className="sheet-header">
+              <h2 className="sheet-title" id="account-dialog-title">
+                {isSettings ? 'Settings' : 'Account'}
+              </h2>
               <button type="button" className="sheet-done-button" onClick={close}>
                 Close
               </button>
-            </header>
+            </div>
             <div className="sheet-body account-body">
               {view === 'choose' && (
                 <>
@@ -310,8 +302,8 @@ export function AccountMenu({ api, user, onUserChange, onAccountDeleted, agentTo
                 </p>
               )}
             </div>
-          </section>
-        </div>
+          </div>
+        </Dialog>
       )}
     </>
   );
