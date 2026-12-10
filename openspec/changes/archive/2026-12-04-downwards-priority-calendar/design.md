@@ -2,7 +2,7 @@
 
 ## Context
 
-This is a greenfield, mobile-first personal planning web application inspired by [example.txt](file:///home/andreu/Projectes/priority-list/example.txt). See `proposal.md` for motivation and `specs/` for behavioral requirements.
+This is a greenfield, mobile-first personal planning web application inspired by a personal plain-text planning file (`example.txt`, no longer tracked). See `proposal.md` for motivation and `specs/` for behavioral requirements.
 
 Key constraints shaping the design:
 - Mobile browser is the primary runtime; desktop browsers should also work cleanly.
