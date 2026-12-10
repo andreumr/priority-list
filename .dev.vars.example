@@ -1,0 +1,5 @@
+# Copy to .dev.vars (git-ignored). `wrangler dev` reads it and overrides `vars` in wrangler.jsonc,
+# so local origins are trusted only on your machine, never in production.
+ALLOWED_ORIGINS=http://localhost:8787,http://localhost:5173
+# Optional: send real code emails locally instead of printing them to the console.
+# SMTP2GO_API_KEY=

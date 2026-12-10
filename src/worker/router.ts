@@ -35,7 +35,11 @@ export const CSRF_VALUE = 'priority-calendar';
 
 export function json(body: unknown, init: ResponseInit & { cookies?: string[] } = {}): Response {
   const { cookies, ...rest } = init;
-  const headers = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store' });
+  const headers = new Headers({
+    'content-type': 'application/json',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+  });
   new Headers(rest.headers).forEach((v, k) => headers.set(k, v));
   for (const c of cookies ?? []) headers.append('set-cookie', c);
   return new Response(JSON.stringify(body), { ...rest, headers });
