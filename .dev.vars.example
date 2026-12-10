@@ -3,3 +3,6 @@
 ALLOWED_ORIGINS=http://localhost:8787,http://localhost:5173
 # Optional: send real code emails locally instead of printing them to the console.
 # SMTP2GO_API_KEY=
+# Optional: comma-separated emails allowed to create accounts. Unset = anyone can sign up.
+# In production it is a secret: npx wrangler secret put SIGNUP_ALLOWLIST
+# SIGNUP_ALLOWLIST=you@example.com

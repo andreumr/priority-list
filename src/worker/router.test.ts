@@ -466,3 +466,64 @@ describe('account safety', () => {
     expect(console.error).toHaveBeenCalledWith('failed to send security alert', expect.any(Error));
   });
 });
+
+describe('invite-only sign-ups', () => {
+  const codeEmailsTo = (to: string) =>
+    vi
+      .mocked(console.log)
+      .mock.calls.map((c) => String(c[0]))
+      .filter((m) => m.startsWith(`[dev email] to=${to} `) && m.includes('Your Priority Calendar code')).length;
+
+  it('lets a listed address create an account', async () => {
+    env.SIGNUP_ALLOWLIST = 'Owner@Example.com, friend@example.org';
+    const { res } = await register('owner@example.com', 'cred-owner');
+    expect(res.status).toBe(200);
+    expect(res.body.user.email).toBe('owner@example.com');
+  });
+
+  it('sends no code to a new unlisted address, with the same response', async () => {
+    env.SIGNUP_ALLOWLIST = 'owner@example.com';
+    const listed = await call('/api/auth/email/start', { body: { email: 'owner@example.com' } });
+    const unlisted = await call('/api/auth/email/start', { body: { email: 'stranger@example.com' } });
+    expect(unlisted.status).toBe(listed.status);
+    expect(unlisted.body).toEqual(listed.body);
+    expect(codeEmailsTo('owner@example.com')).toBe(1);
+    expect(codeEmailsTo('stranger@example.com')).toBe(0);
+  });
+
+  it('refuses to create an account for an unlisted address even with a valid enrollment', async () => {
+    // Enrollment obtained while sign-ups were open, then the list was set.
+    const enrollToken = await verifiedEnrollToken('stranger@example.com');
+    env.SIGNUP_ALLOWLIST = 'owner@example.com';
+    const opts = await call('/api/auth/register/options', { body: { enrollToken } });
+    expect(opts.status).toBe(400);
+    expect(opts.body.error).toBe('invalid_enrollment');
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE email = 'stranger@example.com'").first()).toEqual({ n: 0 });
+  });
+
+  it('refuses at the final registration step too', async () => {
+    const enrollToken = await verifiedEnrollToken('stranger@example.com');
+    const opts = await call('/api/auth/register/options', { body: { enrollToken } });
+    env.SIGNUP_ALLOWLIST = 'owner@example.com';
+    mockRegistrationSuccess('cred-stranger');
+    const res = await call('/api/auth/register/verify', {
+      body: { enrollToken, response: fakeResponse(opts.body.options.challenge, 'cred-stranger') },
+    });
+    expect(res.status).toBe(400);
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM users WHERE email = 'stranger@example.com'").first()).toEqual({ n: 0 });
+  });
+
+  it('lets an existing account recover even when it is not on the list', async () => {
+    await register('early@example.com', 'cred-early');
+    env.SIGNUP_ALLOWLIST = 'owner@example.com';
+    const recovered = await register('early@example.com', 'cred-early-2');
+    expect(recovered.res.status).toBe(200);
+    expect(codeEmailsTo('early@example.com')).toBe(2);
+  });
+
+  it('is open when no list is configured', async () => {
+    delete env.SIGNUP_ALLOWLIST;
+    const { res } = await register('anyone@example.com', 'cred-any');
+    expect(res.status).toBe(200);
+  });
+});
