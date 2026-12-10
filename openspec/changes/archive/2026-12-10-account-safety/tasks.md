@@ -32,4 +32,4 @@
 
 - [x] 5.1 Run `npm test`, build and `openspec validate account-safety`
 - [x] 5.2 Local end-to-end with `wrangler dev` and a virtual passkey: add a second passkey, remove one, end other sessions, recover by email code and see alerts in the console
-- [ ] 5.3 After deploy: receive a real alert email when adding a passkey
+- [x] 5.3 After deploy: receive a real alert email when adding a passkey

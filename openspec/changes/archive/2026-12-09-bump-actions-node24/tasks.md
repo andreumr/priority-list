@@ -5,4 +5,4 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Open the PR and confirm the CI run passes with no Node 20 deprecation annotation
+- [x] 2.1 Open the PR and confirm the CI run passes with no Node 20 deprecation annotation

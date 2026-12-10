@@ -14,4 +14,4 @@
 - [x] 3.1 Update the README tool list and describe `update_days`
 - [x] 3.2 Run `npm test`, `npm run build` and `npx wrangler deploy --dry-run`
 - [x] 3.3 Against `wrangler dev`, with an MCP SDK client: plan several days in one call and see them on a second browser profile after sync
-- [ ] 3.4 After deploy, use a real token from Claude Code to plan a few days in one call, then clear them
+- [x] 3.4 After deploy, use a real token from Claude Code to plan a few days in one call, then clear them
