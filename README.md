@@ -14,7 +14,7 @@ The app works with no account: entries stay in your browser. Accounts, which add
 
 ## Why priorities
 
-The design comes from the book *Make Time* by Jake Knapp and John Zeratsky. They argue that each day should have one main priority, or two at most, chosen on purpose, rather than a long to-do list. Priority Calendar builds that in: what is due can pile up, but each day has room for only two priorities, and the priorities sit right beside what is due.
+The design comes from the book *Make Time* by Jake Knapp and John Zeratsky. They argue that each day should have one main focus, or two at most, chosen on purpose, rather than a long to-do list. The English edition calls it the *Highlight*; I read the Spanish one, where it is the *prioridad*, which is where this app gets its name. Priority Calendar builds that in: what is due can pile up, but each day has room for only two priorities, and the priorities sit right beside what is due.
 
 ## Features
 
