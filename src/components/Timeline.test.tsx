@@ -32,9 +32,9 @@ describe('Timeline', () => {
       />,
     );
 
-    const dec31 = screen.getByRole('button', { name: /thu\s+31\/12/i });
-    const jan01 = screen.getByRole('button', { name: /fri\s+01\/01/i });
-    const busyDay = screen.getByRole('button', { name: /wed\s+30\/12/i });
+    const dec31 = screen.getByRole('button', { name: /thursday 31 december/i });
+    const jan01 = screen.getByRole('button', { name: /friday 1 january/i });
+    const busyDay = screen.getByRole('button', { name: /wednesday 30 december/i });
 
     expect(dec31).toHaveAttribute('data-date', '2026-12-31');
     expect(jan01).toHaveAttribute('data-date', '2027-01-01');
@@ -56,7 +56,7 @@ describe('Timeline', () => {
     );
 
     const viewport = container.querySelector('.timeline-viewport') as HTMLElement;
-    const todayRow = screen.getByRole('button', { name: /wed\s+30\/12/i });
+    const todayRow = screen.getByRole('button', { name: /wednesday 30 december/i });
     expect(todayRow).toHaveAttribute('data-today', 'true');
     // 60 past days before todayIso * 68px = 4080px
     expect(viewport.scrollTop).toBe(60 * 68);
@@ -156,7 +156,7 @@ describe('Timeline', () => {
     const viewport = screen.getByRole('main', { name: /downwards priority timeline/i });
     expect(viewport).toHaveAttribute('data-zoom-mode', 'ultra-compact');
 
-    const busyDay = screen.getByRole('button', { name: /wed\s+30\/12/i });
+    const busyDay = screen.getByRole('button', { name: /wednesday 30 december/i });
     const duePills = busyDay.querySelectorAll('.entry-due');
     expect(duePills).toHaveLength(3);
     expect(busyDay.textContent).not.toMatch(/\(\+\d+\)/);

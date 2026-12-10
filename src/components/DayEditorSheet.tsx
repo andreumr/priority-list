@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Dialog } from './Dialog';
 import { formatDayLabel } from '../lib/dates';
 import { MAX_PRIORITIES_PER_DAY } from '../lib/repository';
 import type { DayRecord } from '../lib/repository';
@@ -44,16 +45,6 @@ export function DayEditorSheet({
     onClose();
   };
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        commitAndClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  });
-
   const handleAddDue = () => {
     const trimmed = newDue.trim();
     if (!trimmed) return;
@@ -69,22 +60,9 @@ export function DayEditorSheet({
   };
 
   return (
-    <div
-      className="sheet-backdrop"
-      role="presentation"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) {
-          commitAndClose();
-        }
-      }}
-    >
-      <section
-        className="sheet-panel"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="day-editor-title"
-      >
-        <header className="sheet-header">
+    <Dialog labelledBy="day-editor-title" onClose={commitAndClose}>
+      <div className="sheet-panel">
+        <div className="sheet-header">
           <div className="sheet-title-group">
             <h2 id="day-editor-title" className="sheet-title">
               {label.fullLabel}
@@ -94,7 +72,7 @@ export function DayEditorSheet({
           <button type="button" className="sheet-done-button" onClick={commitAndClose}>
             Done
           </button>
-        </header>
+        </div>
 
         <div className="sheet-body">
           <div className="sheet-section">
@@ -214,7 +192,7 @@ export function DayEditorSheet({
             )}
           </div>
         </div>
-      </section>
-    </div>
+      </div>
+    </Dialog>
   );
 }

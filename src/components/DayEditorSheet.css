@@ -1,15 +1,27 @@
-.sheet-backdrop {
+/* A native <dialog>: it fills the screen, the scrim is its background, the panel sits inside. */
+.sheet-dialog {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
   background-color: var(--color-scrim);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
+  color: inherit;
   z-index: 50;
 }
 
+.sheet-dialog[open] {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
 @media (min-width: 640px) {
-  .sheet-backdrop {
+  .sheet-dialog[open] {
     align-items: center;
     padding: var(--space-4);
   }

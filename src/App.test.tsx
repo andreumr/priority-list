@@ -17,7 +17,7 @@ describe('App integration', () => {
     expect(screen.getByRole('heading', { name: /priority calendar/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^today$/i })).toBeInTheDocument();
 
-    const dec06 = screen.getByRole('button', { name: /sun\s+06\/12/i });
+    const dec06 = screen.getByRole('button', { name: /sunday 6 december/i });
     await user.click(dec06);
 
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -228,7 +228,7 @@ describe('App integration', () => {
 
       await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/^synced$/i));
 
-      await user.click(screen.getByRole('button', { name: /sun\s+06\/12/i }));
+      await user.click(screen.getByRole('button', { name: /sunday 6 december/i }));
       await user.type(screen.getByLabelText('New due item'), 'Report{enter}');
       await user.click(screen.getByRole('button', { name: /done/i }));
 
