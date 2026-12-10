@@ -326,3 +326,143 @@ describe('sessions and request guards', () => {
     expect((await call('/api/me', { method: 'POST', body: {} })).status).toBe(405);
   });
 });
+
+describe('account safety', () => {
+  const ANDROID_UA =
+    'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
+
+  /** Subjects of the emails "sent" (logged in development) to `to`. */
+  const subjectsSentTo = (to: string) =>
+    vi
+      .mocked(console.log)
+      .mock.calls.map((c) => String(c[0]))
+      .filter((m) => m.startsWith(`[dev email] to=${to} `))
+      .map((m) => /subject="([^"]*)"/.exec(m)?.[1]);
+
+  async function signIn(credId: string) {
+    const opts = await call('/api/auth/login/options', { body: {} });
+    verifyAuth.mockResolvedValueOnce({ verified: true, authenticationInfo: { newCounter: 1 } } as never);
+    const res = await call('/api/auth/login/verify', {
+      body: { response: fakeResponse(opts.body.options.challenge, credId) },
+    });
+    return res;
+  }
+
+  async function addPasskey(cookie: string | undefined, credId: string, ua = ANDROID_UA) {
+    const opts = await call('/api/auth/passkeys/options', { body: {}, cookie });
+    mockRegistrationSuccess(credId);
+    return call('/api/auth/passkeys/verify', {
+      body: { response: fakeResponse(opts.body.options.challenge, credId) },
+      cookie,
+      headers: { 'user-agent': ua },
+    });
+  }
+
+  it('lists passkeys with label, added and last use, and counts other sessions', async () => {
+    const { res } = await register('a@b.co', 'cred-1');
+    const cookie = sessionCookieOf(res.cookies);
+    expect((await addPasskey(cookie, 'cred-2')).status).toBe(200);
+    now += 1000;
+    const other = await signIn('cred-2');
+    expect(other.status).toBe(200);
+
+    const security = await call('/api/account/security', { cookie });
+    expect(security.status).toBe(200);
+    expect(security.body.otherSessions).toBe(1);
+    expect(security.body.passkeys).toEqual([
+      { id: 'cred-1', label: null, createdAt: expect.any(Number), lastUsedAt: null },
+      { id: 'cred-2', label: 'Chrome on Android', createdAt: expect.any(Number), lastUsedAt: now },
+    ]);
+  });
+
+  it('requires a session for the new routes', async () => {
+    expect((await call('/api/account/security')).status).toBe(401);
+    expect((await call('/api/account/passkeys/remove', { body: { id: 'x' } })).status).toBe(401);
+    expect((await call('/api/account/sessions/end-others', { body: {} })).status).toBe(401);
+  });
+
+  it('removes a passkey so it can no longer sign in, but keeps the last one', async () => {
+    const { res } = await register('a@b.co', 'cred-1');
+    const cookie = sessionCookieOf(res.cookies);
+    await addPasskey(cookie, 'cred-2');
+
+    expect((await call('/api/account/passkeys/remove', { body: { id: 'cred-2' }, cookie })).status).toBe(200);
+    expect((await signIn('cred-2')).status).toBe(401);
+
+    const last = await call('/api/account/passkeys/remove', { body: { id: 'cred-1' }, cookie });
+    expect(last.status).toBe(409);
+    expect(last.body.error).toBe('last_passkey');
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM credentials WHERE id = 'cred-1'").first()).toEqual({ n: 1 });
+  });
+
+  it("cannot remove another account's passkey, and does not reveal it exists", async () => {
+    const a = await register('a@b.co', 'cred-a');
+    await addPasskey(sessionCookieOf(a.res.cookies), 'cred-a2');
+    const b = await register('b@b.co', 'cred-b');
+    const res = await call('/api/account/passkeys/remove', { body: { id: 'cred-a2' }, cookie: sessionCookieOf(b.res.cookies) });
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe('not_found');
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM credentials WHERE id = 'cred-a2'").first()).toEqual({ n: 1 });
+  });
+
+  it('signs out other devices and keeps this one', async () => {
+    const { res } = await register('a@b.co', 'cred-1');
+    const here = sessionCookieOf(res.cookies);
+    const phone = sessionCookieOf((await signIn('cred-1')).cookies);
+    const laptop = sessionCookieOf((await signIn('cred-1')).cookies);
+    const other = await register('b@b.co', 'cred-b');
+
+    const ended = await call('/api/account/sessions/end-others', { body: {}, cookie: here });
+    expect(ended.body).toEqual({ ended: 2 });
+    expect((await call('/api/me', { cookie: here })).status).toBe(200);
+    expect((await call('/api/me', { cookie: phone })).status).toBe(401);
+    expect((await call('/api/me', { cookie: laptop })).status).toBe(401);
+    // Other accounts are untouched.
+    expect((await call('/api/me', { cookie: sessionCookieOf(other.res.cookies) })).status).toBe(200);
+  });
+
+  it('recovery on an existing account signs out every other device and sends an alert', async () => {
+    const first = await register('a@b.co', 'cred-1');
+    const oldDevice = sessionCookieOf(first.res.cookies);
+    expect(subjectsSentTo('a@b.co').some((s) => s?.includes('recovered'))).toBe(false);
+
+    const recovered = await register('a@b.co', 'cred-new');
+    expect(recovered.res.status).toBe(200);
+    expect((await call('/api/me', { cookie: oldDevice })).status).toBe(401);
+    expect((await call('/api/me', { cookie: sessionCookieOf(recovered.res.cookies) })).status).toBe(200);
+    expect(subjectsSentTo('a@b.co')).toContain('Your Priority Calendar account was recovered with an email code');
+  });
+
+  it('alerts when a passkey is added or an agent token created, but not on sign-in', async () => {
+    const { res } = await register('a@b.co', 'cred-1');
+    const cookie = sessionCookieOf(res.cookies);
+    const before = subjectsSentTo('a@b.co').length;
+
+    await signIn('cred-1');
+    expect(subjectsSentTo('a@b.co')).toHaveLength(before);
+
+    await addPasskey(cookie, 'cred-2');
+    expect(subjectsSentTo('a@b.co')).toContain('A passkey was added to your Priority Calendar account');
+
+    const token = await call('/api/agent-tokens', { body: { name: 'Laptop', scope: 'write' }, cookie });
+    expect(token.status).toBe(201);
+    expect(subjectsSentTo('a@b.co')).toContain('An agent access token was created for your Priority Calendar account');
+    const tokenMail = vi
+      .mocked(console.log)
+      .mock.calls.map((c) => String(c[0]))
+      .find((m) => m.includes('agent access token named'));
+    expect(tokenMail).toContain('"Laptop" with read and write access');
+  });
+
+  it('still completes the action when the alert cannot be sent', async () => {
+    const { res } = await register('a@b.co', 'cred-1');
+    const cookie = sessionCookieOf(res.cookies);
+    env.SMTP2GO_API_KEY = 'key';
+    const failingFetch = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('provider down'));
+    const added = await addPasskey(cookie, 'cred-2');
+    expect(added.status).toBe(200);
+    expect(failingFetch).toHaveBeenCalled();
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM credentials WHERE id = 'cred-2'").first()).toEqual({ n: 1 });
+    expect(console.error).toHaveBeenCalledWith('failed to send security alert', expect.any(Error));
+  });
+});

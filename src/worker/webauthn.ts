@@ -188,8 +188,8 @@ export async function finishAuthentication(
     });
     if (!result.verified) return null;
     await db
-      .prepare('UPDATE credentials SET counter = ? WHERE id = ?')
-      .bind(result.authenticationInfo.newCounter, cred.id)
+      .prepare('UPDATE credentials SET counter = ?, last_used_at = ? WHERE id = ?')
+      .bind(result.authenticationInfo.newCounter, now, cred.id)
       .run();
     return cred.user_id;
   } catch {

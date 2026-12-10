@@ -140,6 +140,9 @@ describe('App integration', () => {
         addPasskey: vi.fn(),
         signOut: vi.fn(),
         deleteAccount: vi.fn(),
+        security: vi.fn().mockResolvedValue({ passkeys: [], otherSessions: 0 }),
+        removePasskey: vi.fn().mockResolvedValue(undefined),
+        endOtherSessions: vi.fn().mockResolvedValue(undefined),
       };
       const syncApi: SyncApi = {
         push: vi.fn(async (records: SyncRecord[]) => ({ records })),
@@ -197,6 +200,9 @@ describe('App integration', () => {
       addPasskey: vi.fn(),
       signOut: vi.fn().mockResolvedValue(undefined),
       deleteAccount: vi.fn().mockResolvedValue(undefined),
+      security: vi.fn().mockResolvedValue({ passkeys: [], otherSessions: 0 }),
+      removePasskey: vi.fn().mockResolvedValue(undefined),
+      endOtherSessions: vi.fn().mockResolvedValue(undefined),
     });
 
     const makeSyncApi = (remote: SyncRecord[] = []) => {
