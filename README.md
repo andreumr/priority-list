@@ -12,10 +12,14 @@ A calendar you scroll down through, made for phones. Each day shows what is due 
 
 The app works with no account: entries stay in your browser. Accounts, which add sync between devices, are invite-only for now. If you would like one, write to andreu@andreumoran.dev.
 
+## Why priorities
+
+The design comes from the book *Make Time* by Jake Knapp and John Zeratsky. They argue that each day should have one main priority, or two at most, chosen on purpose, rather than a long to-do list. Priority Calendar builds that in: what is due can pile up, but each day has room for only two priorities, and the priorities sit right beside what is due.
+
 ## Features
 
 - **Scrolling timeline:** an endless list of days that grows as you scroll, with today highlighted and a **Today** button to jump back. Pinch (or Ctrl + scroll wheel) zooms the whole timeline in and out.
-- **Due items and priorities:** tap a day to edit it. A day can hold any number of due items but at most two priorities, to keep each day focused.
+- **Due items and priorities:** tap a day to edit it. A day can hold any number of due items but at most two priorities, following *Make Time*.
 - **Works offline and can be installed:** you can install it like an app on your phone or computer. After one visit it opens with no connection, and updates download quietly in the background.
 - **Sync across devices:** sign in with a passkey, or with a one-time code sent by email to recover your account. Changes sync in the background; the browser keeps the main copy, so the app never waits for the network.
 - **Account safety:** a list of your passkeys with when each was last used, a button to sign out every other device, and an email alert whenever a passkey is added, the account is recovered or an agent token is created.
